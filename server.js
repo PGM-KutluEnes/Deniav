@@ -18,6 +18,8 @@ app.use((_req, res, next) => {
   next();
 });
 
+// Metin cevaplari (html/js/css/json) gzip ile; resimler zaten sikistirilmis, dokunulmaz.
+app.use(require('compression')());
 app.use(express.json({ limit: '9mb' }));
 app.use(auth.loadUser);
 app.use('/auth', sameOrigin, auth.router);
