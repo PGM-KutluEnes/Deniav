@@ -102,3 +102,9 @@ Site klasörü bir git deposudur (23.10.2026'dan beri). `.env` ve `data/` geçmi
 - Ne değişti: `git log --oneline`
 - Bir dosyayı eski hâline döndür: `git checkout <kayit> -- public/js/panel.js`, sonra `pm2 restart deniav-web`
 - Değişiklikten sonra kaydet: `git add -A` ve `git commit -m "ne yapıldı"`
+
+## 7. Mülakat odası
+
+- Panelde **Mülakata al** → oyuncuya Discord'da **Mülakat** rolü verilir (`ROLE_INTERVIEW`). Onay / ret / yeniden değerlendirmede rol geri alınır.
+- **⏳│ᴍüʟᴀᴋᴀᴛ ᴏᴅᴀsı** sesli kanalı (Kayıt Odaları): sadece Mülakat, DeniaV Team ve Whitelist Yetkili görür ve girer. Eski ayar: `_deniav-web-yedek/mulakat-odasi-eski-ayar.json`.
+- Odaya biri girince form botu (`discord-form-bot`, `interviewChannelId`) başvuru-log kanalına yazar ve Whitelist Yetkili'yi etiketler. Bot kanalı görebilmeli (kanalda DeinaV Whitelist rolüne Görüntüle izni var).
