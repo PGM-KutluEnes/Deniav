@@ -95,3 +95,10 @@ Yayının tamamlanması için:
 - **Bildirimler:** yeni ticket / oyuncu yanıtı → `NOTIFY_TICKET_CHANNEL`, yeni başvuru → `NOTIFY_APP_CHANNEL`. Bot şu an sadece `başvuru` ve `başvuru-log` kanallarını görebiliyor; ikisi de başvuru-log'a gidiyor. Ticket'lar ticket-log'a gitsin istersen botun rolüne (DeinaV Whitelist) o kanalda Görüntüle + Mesaj Gönder izni ver ve `NOTIFY_TICKET_CHANNEL=1494816272339304579` yap.
 - **Karakterler:** `resources/[script]/DeniaV-weblink` oyuncu girince Discord ↔ license eşleşmesini `deniav_discord_links` tablosuna yazar; site karakterleri QBCore `players` tablosundan okur (`GAME_DB_NAME`). Oyuncu bu resource açıkken en az bir kez girmeli.
 - **İşlem kaydı:** panel → Kayıtlar (sadece sahipler). Başvuru kararları/notları, ticket üstlen/kapat/aç, panel izinleri, güncellemeler, kurallar.
+
+## 6. Değişiklik geçmişi (git)
+
+Site klasörü bir git deposudur (23.10.2026'dan beri). `.env` ve `data/` geçmişe girmez.
+- Ne değişti: `git log --oneline`
+- Bir dosyayı eski hâline döndür: `git checkout <kayit> -- public/js/panel.js`, sonra `pm2 restart deniav-web`
+- Değişiklikten sonra kaydet: `git add -A` ve `git commit -m "ne yapıldı"`
