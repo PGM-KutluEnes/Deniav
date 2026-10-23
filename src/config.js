@@ -57,6 +57,7 @@ const config = {
   notify: { tickets: env('NOTIFY_TICKET_CHANNEL'), applications: env('NOTIFY_APP_CHANNEL') },
   gameDb: env('GAME_DB_NAME'),
   weblinkKey: env('WEBLINK_KEY'),
+  alertChannel: env('ALERT_CHANNEL'),
   updatesEditors: ids('UPDATES_EDITORS'),
   owners: ids('OWNER_IDS'),
   devLogin: flag('DEV_LOGIN'),

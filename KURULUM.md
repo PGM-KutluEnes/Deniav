@@ -108,3 +108,15 @@ Site klasörü bir git deposudur (23.10.2026'dan beri). `.env` ve `data/` geçmi
 - Panelde **Mülakata al** → oyuncuya Discord'da **Mülakat** rolü verilir (`ROLE_INTERVIEW`). Onay / ret / yeniden değerlendirmede rol geri alınır.
 - **⏳│ᴍüʟᴀᴋᴀᴛ ᴏᴅᴀsı** sesli kanalı (Kayıt Odaları): sadece Mülakat, Registration Manager ve üstü yetkili rolleri, DeniaV Team ve Whitelist Yetkili görür ve girer. Eski ayar: `_deniav-web-yedek/mulakat-odasi-eski-ayar.json`.
 - Odaya biri girince form botu (`discord-form-bot`, `interviewChannelId`) başvuru-log kanalına yazar ve Whitelist Yetkili'yi etiketler. Bot kanalı görebilmeli (kanalda DeinaV Whitelist rolüne Görüntüle izni var).
+
+## 8. Veritabanı yedeği
+
+- Her gece **05:00**'te oyun veritabanı (`GAME_DB_NAME`) ve site veritabanı `QBCore_DFFC82.base\_db-yedek\` klasörüne `.sql.gz` olarak yedeklenir, **14 günden eskiler silinir** (`src/backup.js`). Bilgisayar 05:00'te kapalıysa site açılınca yedek alır.
+- Sonuç 🚨・sistem-log kanalına yazılır (alındı / alınamadı).
+- **Geri yükleme** (önce oyun sunucusunu kapat!): yedeği aç (7-Zip ile `.sql`), sonra yönetici komut satırında
+  `C:\xampp\mysql\bin\mysql.exe -u root -p qbcore_dffc82 < qbcore_dffc82_TARIH.sql`
+- Yedekler aynı bilgisayarda durur; bilgisayar arızasına karşı ara sıra bir kopyasını başka yere (Drive, USB) al.
+
+## 9. Sistem bildirimleri
+
+🚨・sistem-log kanalına (`ALERT_CHANNEL`, `src/alerts.js`): sitede hata, siteyi çökerten hata, PM2'de çalışmayan ya da 10 dk'da 3+ kez çöken her bot, 3 dk yanıt vermeyen oyun sunucusu, sunucu açıkken 5 dk konum göndermeyen DeniaV-weblink ve gece yedeği. Aynı bildirim 10 dk içinde tekrar gelmez.

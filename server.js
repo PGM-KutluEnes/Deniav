@@ -56,7 +56,10 @@ app.use((_req, res) => res.status(404).type('html').send(html('index.html')));
 
 app.use((err, req, res, _next) => {
   const status = err.status || (err.type === 'entity.too.large' ? 413 : 500);
-  if (status >= 500) console.error('[hata]', req.method, req.url, err);
+  if (status >= 500) {
+    console.error('[hata]', req.method, req.url, err);
+    require('./src/alerts').send(`500:${req.path}:${String(err.message).slice(0, 60)}`, `Sitede hata: ${req.method} ${req.path}`, '```' + String(err.stack || err).slice(0, 1500) + '```');
+  }
   const message = status === 413 ? 'Dosya çok büyük.' : status >= 500 ? 'Sunucuda bir hata oldu.' : err.message;
   res.status(status).json({ error: message, ...(err.extra || {}) });
 });
@@ -64,6 +67,7 @@ app.use((err, req, res, _next) => {
 db.init()
   .then(() => require('./src/access').loadTabRoles())
   .then(() => require('./src/economy').start())
+  .then(() => { require('./src/alerts').start(); require('./src/backup').start(); })
   .then(() => {
     app.listen(config.port, config.host, () => {
       console.log(`[deniav-web] ${config.baseUrl} (port ${config.port})`);
