@@ -101,7 +101,8 @@ Yayının tamamlanması için:
 Site klasörü bir git deposudur (23.10.2026'dan beri). `.env` ve `data/` geçmişe girmez.
 - Ne değişti: `git log --oneline`
 - Bir dosyayı eski hâline döndür: `git checkout <kayit> -- public/js/panel.js`, sonra `pm2 restart deniav-web`
-- Değişiklikten sonra kaydet: `git add -A` ve `git commit -m "ne yapıldı"`
+- Değişiklikten sonra kaydet: `git add -A` ve `git commit -m "ne yapıldı"`, sonra GitHub'a yükle: `git push`
+- GitHub (özel depo): https://github.com/PGM-KutluEnes/Deniav
 
 ## 7. Mülakat odası
 
