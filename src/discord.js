@@ -133,6 +133,16 @@ async function addRole(userId, roleId, reason) {
   return { ok: true };
 }
 
+// Rolu geri alir (yoksa sorun degil).
+async function removeRole(userId, roleId, reason) {
+  if (!roleId) return;
+  try {
+    await api(`/guilds/${config.discord.guildId}/members/${userId}/roles/${roleId}`, { method: 'DELETE' });
+  } catch (e) {
+    if (e.status !== 404) console.warn('[discord] rol geri alinamadi', userId, roleId, reason, e.message);
+  }
+}
+
 async function webhook(url, payload) {
   if (!url) return;
   try {
@@ -147,4 +157,4 @@ const avatarUrl = (id, avatar) =>
   avatar ? `https://cdn.discordapp.com/avatars/${id}/${avatar}.${avatar.startsWith('a_') ? 'gif' : 'png'}?size=128`
     : `https://cdn.discordapp.com/embed/avatars/${Number(BigInt(id) >> 22n) % 6}.png`;
 
-module.exports = { authorizeUrl, exchangeCode, getOAuthUser, getMember, accessFromMember, dm, addRole, webhook, avatarUrl, api };
+module.exports = { authorizeUrl, exchangeCode, getOAuthUser, getMember, accessFromMember, dm, addRole, removeRole, webhook, avatarUrl, api };

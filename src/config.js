@@ -43,6 +43,8 @@ const config = {
     support: ids('ROLE_SUPPORT'),
     // Oyuncular sekmesi: .env'de yok, Yetkiler sayfasindan secilir (varsayilan yonetim rolleri).
     players: ids('ROLE_PLAYERS'),
+    // Mulakata alinan oyuncuya verilen rol; mulakat odasina sadece bu rol girer.
+    interview: env('ROLE_INTERVIEW'),
     review: { whitelist: ids('ROLE_WHITELIST_REVIEW'), lspd: ids('ROLE_LSPD_REVIEW'), bcso: ids('ROLE_BCSO_REVIEW'), ems: ids('ROLE_EMS_REVIEW') },
     member: { whitelist: ids('ROLE_WHITELIST')[0] || '', lspd: env('ROLE_LSPD_MEMBER'), bcso: env('ROLE_BCSO_MEMBER'), ems: env('ROLE_EMS_MEMBER') },
   },

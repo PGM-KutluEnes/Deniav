@@ -305,7 +305,7 @@ router.get('/staff/application/:id', loadApp, requireStaff(canReview), wrap(asyn
 }));
 
 const DM_TEXT = {
-  interview: (f) => `**${f.name}** başvurun ön değerlendirmeden geçti, **mülakata** çağrıldın. Yetkililer seninle Discord üzerinden iletişime geçecek.`,
+  interview: (f) => `**${f.name}** başvurun ön değerlendirmeden geçti, **mülakata** çağrıldın. Discord'da **⏳│ᴍüʟᴀᴋᴀᴛ ᴏᴅᴀsı** sesli kanalına girip bekle, yetkililer seninle orada görüşecek.`,
   approved: (f) => `Tebrikler! **${f.name}** başvurun **onaylandı**. Birime hoş geldin.`,
   rejected: (f, reason) => `**${f.name}** başvurun maalesef **reddedildi**.\n> ${reason.replace(/\n/g, '\n> ')}\n\nSebebi sitede Hesabım sayfasından da görebilirsin.`,
 };
@@ -347,6 +347,13 @@ router.post('/staff/application/:id', loadApp, requireStaff(canReview), wrap(asy
   const who = parse(a.answers).ic_name || a.display_name || a.username || a.discord_id;
   audit(req.user, `app.${action}`, 'application', a.id, `${form.short} · ${who}`, note || null);
   if (config.dmOnDecision && DM_TEXT[next]) discord.dm(a.discord_id, DM_TEXT[next](form, note));
+  // Mulakat rolu: mulakata alininca verilir (mulakat odasina girebilsin), karar verilince geri alinir.
+  if (next === 'interview') {
+    discord.addRole(a.discord_id, config.roles.interview, 'Mülakata alındı').then((r) => { if (!r.ok) audit(req.user, 'app.rolefail', 'application', a.id, `${form.short} · ${who}`, `Mülakat rolü: ${r.error}`); });
+  } else if (a.status === 'interview') {
+    const still = await db.one("SELECT COUNT(*) AS n FROM applications WHERE discord_id = ? AND status = 'interview' AND id <> ?", [a.discord_id, a.id]);
+    if (!still.n) discord.removeRole(a.discord_id, config.roles.interview, 'Mülakat bitti');
+  }
   // Whitelist onayinda Whitelist rolu her zaman verilir; birimlerde GRANT_ROLE_ON_APPROVE'a bakilir.
   if (next === 'approved' && (form.grantsRole || config.grantRoleOnApprove)) {
     const role = await discord.addRole(a.discord_id, config.roles.member[a.dept], `${form.short} başvurusu onaylandı`);
