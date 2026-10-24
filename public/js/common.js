@@ -155,11 +155,11 @@
     const host = document.getElementById('top');
     const { user, devLogin } = await session();
     // Panel kendi sekmelerini verir (hep acik). Diger sayfalarda menu bir butonun arkasinda:
-    // giris yapana basvuru/destek/hesap, herkese kurallar + aydinlatma metni.
+    // giris yapana basvuru/destek/hesap, herkese kurallar. Aydinlatma metni altta (footer).
     const toggled = !nav;
     if (!nav) {
       const p = location.pathname;
-      const legal = [{ key: 'kurallar', label: 'Kurallar', href: '/kurallar' }, { key: 'aydinlatma', label: 'Aydınlatma Metni', href: '/aydinlatma' }];
+      const legal = [{ key: 'kurallar', label: 'Kurallar', href: '/kurallar' }];
       nav = !user ? legal : !user.whitelisted ? [
         { key: 'whitelist', label: 'Whitelist Başvurusu', href: '/basvuru/whitelist' },
         { key: 'hesabim', label: 'Hesabım', href: '/hesabim' },
@@ -239,9 +239,11 @@
     { onClose: () => { try { localStorage.setItem('dv_popup_seen', key); } catch { /* */ } } });
   }
 
-  // Kurallar ve aydinlatma metni artik ust menude; alt bilgi bos kalir.
+  // Kurallar ust menude; altta (sag alt) yalnizca aydinlatma metni.
   async function footer(host = document.getElementById('foot')) {
-    if (host) host.hidden = true;
+    if (!host) return;
+    host.className = 'footer';
+    host.replaceChildren(h('a', { href: '/aydinlatma' }, 'Aydınlatma Metni'));
   }
 
   // Ilk ziyaret: Discord ile giris davetiyesi. Bir kez gosterilir (tarayicida hatirlanir).
