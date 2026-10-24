@@ -21,6 +21,7 @@
     note: P('M5 3h10l4 4v14H5V3Zm9 1.5V8h3.5L14 4.5ZM8 12h8v-1.5H8V12Zm0 3.5h8V14H8v1.5Zm0 3.5h5v-1.5H8V19Z'),
     police: P('M12 1.5 3.5 4.8v5.7c0 5.4 3.6 10.3 8.5 12 4.9-1.7 8.5-6.6 8.5-12V4.8L12 1.5Zm0 5 1.4 2.9 3.2.5-2.3 2.2.5 3.2L12 13.8l-2.8 1.5.5-3.2-2.3-2.2 3.2-.5L12 6.5Z'),
     star: P('M12 2.5 14.8 8.6 21.5 9.3 16.4 13.7 17.9 20.3 12 16.9 6.1 20.3 7.6 13.7 2.5 9.3 9.2 8.6 12 2.5Z'),
+    menu: P('M4 6h16v2H4V6Zm0 5h16v2H4v-2Zm0 5h16v2H4v-2Z'),
     medic: P('M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3Z'),
   };
 
@@ -153,10 +154,13 @@
   async function header({ clear = false, nav = null, active = '' } = {}) {
     const host = document.getElementById('top');
     const { user, devLogin } = await session();
-    // Giris yapan oyuncu icin ust menu: basvuru, destek, hesap. Panel kendi sekmelerini verir.
-    if (!nav && user) {
+    // Panel kendi sekmelerini verir (hep acik). Diger sayfalarda menu bir butonun arkasinda:
+    // giris yapana basvuru/destek/hesap, herkese kurallar + aydinlatma metni.
+    const toggled = !nav;
+    if (!nav) {
       const p = location.pathname;
-      nav = !user.whitelisted ? [
+      const legal = [{ key: 'kurallar', label: 'Kurallar', href: '/kurallar' }, { key: 'aydinlatma', label: 'Aydınlatma Metni', href: '/aydinlatma' }];
+      nav = !user ? legal : !user.whitelisted ? [
         { key: 'whitelist', label: 'Whitelist Başvurusu', href: '/basvuru/whitelist' },
         { key: 'hesabim', label: 'Hesabım', href: '/hesabim' },
       ] : [
@@ -165,10 +169,12 @@
         { key: 'hesabim', label: 'Hesabım', href: '/hesabim' },
         user.staff && { key: 'panel', label: 'Yetkili Paneli', href: '/panel' },
       ].filter(Boolean);
+      if (user) nav = [...nav, ...legal];
       active = nav.find((n) => p.startsWith(n.href))?.key || '';
     }
     const right = h('div', { class: 'top-right' });
-    popup();
+    // Ilk ziyarette giris davetiyesi; o gosterildiyse guncelleme pop-up'i bir sonraki ziyarete kalir.
+    if (!(!user && welcome())) popup();
 
     if (user) {
       const menu = h('div', { class: 'menu', hidden: true },
@@ -190,8 +196,21 @@
       right.append(h('a', { class: 'btn btn-discord btn-sm', href: loginUrl() }, icon('discord'), 'Giriş Yap'));
     }
 
-    const navEl = nav && h('nav', { class: 'topnav' }, nav.map((n) =>
-      h('a', { href: n.href, class: n.key === active ? 'on' : null, 'data-key': n.key }, n.label, n.badge ? h('span', { class: 'badge brand' }, n.badge) : null)));
+    let navEl = nav && h('nav', { class: 'topnav' }, nav.map((n, i) =>
+      h('a', { href: n.href, class: n.key === active ? 'on' : null, 'data-key': n.key, style: `--i:${i}` }, n.label, n.badge ? h('span', { class: 'badge brand' }, n.badge) : null)));
+    if (toggled && navEl) {
+      // Menu butonu: tiklayinca baglantilar sirayla kayarak acilir; disari tiklayinca / ESC ile kapanir.
+      const wrap = h('div', { class: 'navmenu' });
+      const btn = h('button', { type: 'button', class: 'navmenu-btn', 'aria-expanded': 'false', 'aria-label': 'Menü' },
+        h('span', { class: 'nm-ico' }, icon('menu'), icon('x')), h('span', { class: 'nm-txt' }, 'Menü'));
+      const set = (open) => { wrap.classList.toggle('open', open); btn.setAttribute('aria-expanded', String(open)); };
+      btn.addEventListener('click', (e) => { e.stopPropagation(); set(!wrap.classList.contains('open')); });
+      navEl.addEventListener('click', (e) => e.stopPropagation());
+      document.addEventListener('click', () => set(false));
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); });
+      wrap.append(btn, navEl);
+      navEl = wrap;
+    }
 
     host.className = `topbar${clear ? ' clear' : ''}`;
     host.replaceChildren(
@@ -220,13 +239,28 @@
     { onClose: () => { try { localStorage.setItem('dv_popup_seen', key); } catch { /* */ } } });
   }
 
-  // Diger sayfalar ust menude; altta sadece yasal metinler.
+  // Kurallar ve aydinlatma metni artik ust menude; alt bilgi bos kalir.
   async function footer(host = document.getElementById('foot')) {
-    if (!host) return;
-    host.className = 'footer';
-    host.replaceChildren(...[
-      ['/aydinlatma', 'Aydınlatma Metni'], ['/kurallar', 'Kurallar'],
-    ].map(([href, t]) => h('a', { href }, t)));
+    if (host) host.hidden = true;
+  }
+
+  // Ilk ziyaret: Discord ile giris davetiyesi. Bir kez gosterilir (tarayicida hatirlanir).
+  function welcome() {
+    try { if (localStorage.getItem('dv_welcome_seen')) return false; } catch { return false; }
+    const seen = () => { try { localStorage.setItem('dv_welcome_seen', String(Date.now())); } catch { /* */ } };
+    seen();
+    const close = modal(h('div', { class: 'welcome' },
+      h('img', { class: 'welcome-logo', src: '/img/logo.webp', alt: 'DeniaV' }),
+      h('h2', null, 'DeniaV Roleplay\'e hoş geldin'),
+      h('p', { class: 'sub' }, 'Sunucumuzda oynayabilmek ve whitelist alabilmek için Discord hesabınla giriş yapman gerekiyor.'),
+      h('ul', { class: 'welcome-list' },
+        h('li', null, icon('note'), 'Whitelist başvurunu doldur, sonucunu buradan takip et'),
+        h('li', null, icon('chat'), 'Bir sorunun olursa destek talebi aç'),
+        h('li', null, icon('star'), 'LSPD, BCSO ve EMS başvurularına katıl')),
+      h('div', { class: 'modal-actions welcome-actions' },
+        h('a', { class: 'btn btn-discord', href: loginUrl('/basvuru/whitelist') }, icon('discord'), 'Discord ile giriş yap'),
+        h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => close() }, 'Şimdilik göz at'))));
+    return true;
   }
 
   // Giris gerektiren sayfalarda gosterilen kart.
