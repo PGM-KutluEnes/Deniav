@@ -500,3 +500,43 @@ body.panel { height: 100svh; display: flex; flex-direction: column; overflow: hi
 .ls-video { width: 100%; max-height: 360px; border-radius: 12px; background: #000; display: block; }
 .ls-progress { height: 6px; margin: 10px 0; border-radius: 99px; background: var(--sunken); overflow: hidden; }
 .ls-progress > div { width: 0; height: 100%; background: var(--grad, #ec1a8c); transition: width 0.15s; }
+
+/* Giris ekrani: muzik kartı (kapak + ozel calar) */
+.mp-top { margin-bottom: 12px; }
+.switch { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; cursor: pointer; user-select: none; }
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.switch > span { position: relative; width: 40px; height: 22px; border-radius: 99px; background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line-2); transition: background 0.2s; }
+.switch > span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+.switch input:checked + span { background: var(--brand); box-shadow: none; }
+.switch input:checked + span::after { transform: translateX(18px); }
+.mp { position: relative; display: flex; gap: 18px; padding: 16px; border-radius: 18px; background: linear-gradient(135deg, rgba(236, 26, 140, 0.12), rgba(255, 140, 60, 0.06) 60%, rgba(255, 255, 255, 0.02)); box-shadow: inset 0 0 0 1px rgba(236, 26, 140, 0.25); transition: opacity 0.25s, filter 0.25s; }
+.mp.off { opacity: 0.5; filter: grayscale(0.6); }
+.mp-cover { position: relative; flex: none; width: 132px; height: 132px; border-radius: 14px; overflow: hidden; background: var(--sunken); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 0 0 1px var(--line); cursor: pointer; padding: 0; border: 0; }
+.mp-cover img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.4s ease; }
+.mp.playing .mp-cover img { animation: mp-breathe 3.2s ease-in-out infinite; }
+@keyframes mp-breathe { 50% { transform: scale(1.06); } }
+.mp-cover-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--muted); background: linear-gradient(135deg, rgba(236, 26, 140, 0.25), rgba(255, 140, 60, 0.15)); }
+.mp-cover-empty .i { width: 28px; height: 28px; color: #fff; }
+.mp-cover-edit { position: absolute; right: 8px; bottom: 8px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: rgba(8, 8, 12, 0.8); color: #fff; opacity: 0; transition: opacity 0.2s; }
+.mp-cover:hover .mp-cover-edit { opacity: 1; }
+.mp-body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+.mp-meta { display: flex; flex-direction: column; gap: 2px; }
+.mp-title, .mp-artist { width: 100%; padding: 2px 6px; margin-left: -6px; border: 0; border-radius: 8px; background: transparent; color: #fff; outline: none; transition: background 0.15s; }
+.mp-title { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.mp-artist { font-size: 14px; color: var(--text-2); }
+.mp-title:hover, .mp-artist:hover, .mp-title:focus, .mp-artist:focus { background: rgba(255, 255, 255, 0.06); }
+.mp-ctrl { display: flex; align-items: center; gap: 14px; }
+.mp-play { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; border: 0; color: #fff; background: var(--grad, #ec1a8c); box-shadow: 0 8px 22px rgba(236, 26, 140, 0.4); transition: transform 0.15s, box-shadow 0.2s; }
+.mp-play:hover:not(:disabled) { transform: scale(1.06); box-shadow: 0 10px 28px rgba(236, 26, 140, 0.55); }
+.mp-play:disabled { opacity: 0.4; }
+.mp-play .i { width: 22px; height: 22px; }
+.mp-time { flex: 1; min-width: 0; }
+.mp-bar { position: relative; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); cursor: pointer; }
+.mp-bar:hover { height: 8px; margin: -1px 0; }
+.mp-fill { height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, #ff4f9a, #ff9a3c); }
+.mp-times { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.mp-volrow { margin-top: 14px; }
+.mp-vol { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 99px; background: linear-gradient(90deg, var(--brand) var(--v, 25%), rgba(255, 255, 255, 0.12) var(--v, 25%)); outline: none; }
+.mp-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); cursor: pointer; }
+@media (max-width: 640px) { .mp { flex-direction: column; } .mp-cover { width: 100%; height: auto; aspect-ratio: 1; max-width: 220px; } }

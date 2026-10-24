@@ -38,7 +38,7 @@ function seedFromResource() {
     return `/uploads/loading/${name}`;
   };
   return clean({
-    music: { on: c.muzik?.acik !== false, url: c.muzik?.dosya ? copy(c.muzik.dosya) : null, title: 'Midnight Synthwave', volume: c.muzik?.ses ?? 0.25 },
+    music: { on: c.muzik?.acik !== false, url: c.muzik?.dosya ? copy(c.muzik.dosya) : null, title: 'Midnight Synthwave', artist: 'The_Mountain', volume: c.muzik?.ses ?? 0.25 },
     background: {
       mode: 'images',
       images: (c.arkaPlan?.gorseller || []).map(copy).filter(Boolean),
@@ -54,7 +54,10 @@ function clean(s) {
   const m = s.music || {};
   const b = s.background || {};
   return {
-    music: { on: m.on !== false, url: isMedia(m.url) ? m.url : null, title: str(m.title, 80), volume: clamp(m.volume, 0, 1, 0.25) },
+    music: {
+      on: m.on !== false, url: isMedia(m.url) ? m.url : null, title: str(m.title, 80), artist: str(m.artist, 80),
+      cover: isMedia(m.cover) && /\.(webp|jpg|png)$/.test(m.cover) ? m.cover : null, volume: clamp(m.volume, 0, 1, 0.25),
+    },
     background: {
       mode: b.mode === 'video' ? 'video' : 'images',
       images: (Array.isArray(b.images) ? b.images : []).filter(isMedia).slice(0, 30),
@@ -89,7 +92,7 @@ const abs = (u) => (u ? `${config.baseUrl}${u}` : null);
 async function publicSettings() {
   const s = await load();
   return {
-    muzik: { acik: s.music.on && !!s.music.url, dosya: abs(s.music.url), ses: s.music.volume, ad: s.music.title },
+    muzik: { acik: s.music.on && !!s.music.url, dosya: abs(s.music.url), ses: s.music.volume, ad: s.music.title, sanatci: s.music.artist, kapak: abs(s.music.cover) },
     arkaPlan: {
       tur: s.background.mode,
       gorseller: s.background.images.map(abs),
@@ -122,7 +125,7 @@ router.put('/staff/loadscreen', ownerOnly, wrap(async (req, res) => {
   await save(s, req.user.name);
   audit(req.user, 'loadscreen.save', 'update', null, 'Giriş ekranı', `${s.background.mode === 'video' ? 'video' : `${s.background.images.length} fotoğraf`}, müzik ${s.music.on ? 'açık' : 'kapalı'}`);
   // Kullanilmayan eski dosyalari temizle.
-  const used = new Set([s.music.url, s.background.video, ...s.background.images].filter(Boolean).map((u) => path.basename(u)));
+  const used = new Set([s.music.url, s.music.cover, s.background.video, ...s.background.images].filter(Boolean).map((u) => path.basename(u)));
   for (const f of fs.readdirSync(DIR)) if (!used.has(f) && Date.now() - fs.statSync(path.join(DIR, f)).mtimeMs > 6 * 3600_000) fs.unlinkSync(path.join(DIR, f));
   res.json({ ok: true });
 }));

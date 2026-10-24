@@ -64,6 +64,8 @@
   };
   let poll;
   let listPoll;
+  // Giris Ekrani sekmesindeki calar: baska sekmeye gecince susar.
+  let lsAudio = null;
 
   async function drawHeader() {
     const ov = await api('/staff/overview').catch(() => ({ apps: [], waitingTickets: null }));
@@ -98,6 +100,7 @@
   function render(full = true) {
     clearInterval(poll);
     clearInterval(listPoll);
+    if (lsAudio) { lsAudio.pause(); lsAudio = null; }
     if (state.tab === 'kayitlar') {
       main.className = 'panel-main full';
       app.replaceChildren(main);
@@ -1124,27 +1127,125 @@
     };
 
     // ── muzik ──
+    // MP3'un icindeki etiketler (ID3v2): sarki adi, sanatci, kapak resmi. Yuklerken otomatik doldurulur.
+    const readTags = async (file) => {
+      const buf = new Uint8Array(await file.slice(0, 4 * 1024 * 1024).arrayBuffer());
+      if (buf[0] !== 0x49 || buf[1] !== 0x44 || buf[2] !== 0x33) return {};
+      const ver = buf[3];
+      const syncsafe = (i) => (buf[i] << 21) | (buf[i + 1] << 14) | (buf[i + 2] << 7) | buf[i + 3];
+      const end = Math.min(buf.length, 10 + syncsafe(6));
+      const text = (b) => {
+        const enc = b[0];
+        const body = b.subarray(1);
+        const dec = enc === 1 ? 'utf-16' : enc === 2 ? 'utf-16be' : enc === 3 ? 'utf-8' : 'latin1';
+        return new TextDecoder(dec).decode(body).replace(/\0+$/g, '').trim();
+      };
+      const out = {};
+      let i = 10;
+      while (i + 10 < end) {
+        const id = String.fromCharCode(buf[i], buf[i + 1], buf[i + 2], buf[i + 3]);
+        if (!/^[A-Z0-9]{4}$/.test(id)) break;
+        const size = ver >= 4 ? syncsafe(i + 4) : (buf[i + 4] << 24) | (buf[i + 5] << 16) | (buf[i + 6] << 8) | buf[i + 7];
+        const b = buf.subarray(i + 10, i + 10 + size);
+        if (id === 'TIT2') out.title = text(b);
+        else if (id === 'TPE1') out.artist = text(b);
+        else if (id === 'APIC' && !out.cover) {
+          const enc = b[0];
+          let p = 1;
+          let mime = '';
+          while (b[p]) mime += String.fromCharCode(b[p++]);
+          p += 2; // mime sonu + resim turu
+          if (enc === 1 || enc === 2) { while (p + 1 < b.length && (b[p] || b[p + 1])) p += 2; p += 2; } else { while (b[p]) p++; p++; }
+          const type = /png/i.test(mime) ? 'image/png' : 'image/jpeg';
+          out.cover = new File([b.subarray(p)], `kapak.${type === 'image/png' ? 'png' : 'jpg'}`, { type });
+        }
+        i += 10 + size;
+      }
+      return out;
+    };
+
     const musicBox = h('div');
+    const fmtT = (t) => (Number.isFinite(t) ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '0:00');
+    let audio = null;
     const drawMusic = () => {
+      if (audio) { audio.pause(); audio = null; }
       const p = progress();
-      const inp = picker('audio/mpeg,audio/ogg,audio/wav', false, async ([f]) => {
+      const coverInp = picker('image/webp,image/jpeg,image/png', false, async ([f]) => {
         musicBox.append(p.el);
-        try { const r = await upload(f, 'audio', p.bar); s.music.url = r.url; if (!s.music.title) s.music.title = f.name.replace(/\.[^.]+$/, ''); drawMusic(); toast('Şarkı yüklendi. Kaydetmeyi unutma.', 'ok'); } catch (e) { toast(e.message, 'err'); p.el.remove(); }
+        try { const r = await upload(f, 'image', p.bar); s.music.cover = r.url; drawMusic(); toast('Kapak eklendi. Kaydetmeyi unutma.', 'ok'); } catch (e) { toast(e.message, 'err'); p.el.remove(); }
       });
+      const songInp = picker('audio/mpeg,audio/ogg,audio/wav', false, async ([f]) => {
+        musicBox.append(p.el);
+        try {
+          const tags = await readTags(f).catch(() => ({}));
+          const r = await upload(f, 'audio', p.bar);
+          s.music.url = r.url;
+          s.music.title = tags.title || f.name.replace(/\.[^.]+$/, '');
+          s.music.artist = tags.artist || '';
+          if (tags.cover && tags.cover.size > 0) {
+            try { s.music.cover = (await upload(tags.cover, 'image', p.bar)).url; } catch { /* kapak olmadan devam */ }
+          }
+          drawMusic();
+          toast(tags.cover ? 'Şarkı ve kapağı yüklendi. Kaydetmeyi unutma.' : 'Şarkı yüklendi. Kaydetmeyi unutma.', 'ok');
+        } catch (e) { toast(e.message, 'err'); p.el.remove(); }
+      });
+
+      // Ozel calar: kapak, ad, oynat/durdur, ilerleme cubugu (tiklayinca o ana gider)
+      const playBtn = h('button', { type: 'button', class: 'mp-play', 'aria-label': 'Oynat', disabled: !s.music.url }, icon('play'));
+      const fill = h('div', { class: 'mp-fill' });
+      const bar = h('div', { class: 'mp-bar' }, fill);
+      const tNow = h('span', null, '0:00');
+      const tAll = h('span', null, '0:00');
+      if (s.music.url) {
+        audio = new Audio(s.music.url);
+        lsAudio = audio;
+        audio.preload = 'metadata';
+        audio.volume = s.music.volume;
+        audio.addEventListener('loadedmetadata', () => { tAll.textContent = fmtT(audio.duration); });
+        audio.addEventListener('timeupdate', () => { tNow.textContent = fmtT(audio.currentTime); fill.style.width = `${(audio.currentTime / audio.duration) * 100 || 0}%`; });
+        audio.addEventListener('play', () => { playBtn.replaceChildren(icon('pause')); card.classList.add('playing'); });
+        audio.addEventListener('pause', () => { playBtn.replaceChildren(icon('play')); card.classList.remove('playing'); });
+        playBtn.addEventListener('click', () => (audio.paused ? audio.play() : audio.pause()));
+        bar.addEventListener('click', (e) => { const r = bar.getBoundingClientRect(); if (audio.duration) audio.currentTime = ((e.clientX - r.left) / r.width) * audio.duration; });
+      }
+
+      const title = h('input', { class: 'mp-title', value: s.music.title || '', placeholder: 'Şarkının adı', maxlength: 80 });
+      title.addEventListener('input', () => { s.music.title = title.value; });
+      const artist = h('input', { class: 'mp-artist', value: s.music.artist || '', placeholder: 'Sanatçı', maxlength: 80 });
+      artist.addEventListener('input', () => { s.music.artist = artist.value; });
+
+      const cover = h('button', { type: 'button', class: 'mp-cover', title: 'Kapak resmini değiştir', onclick: () => coverInp.click() },
+        s.music.cover ? h('img', { src: s.music.cover, alt: '' }) : h('span', { class: 'mp-cover-empty' }, icon('note'), 'Kapak ekle'),
+        h('span', { class: 'mp-cover-edit' }, icon('image')));
+
       const on = h('input', { type: 'checkbox' });
       on.checked = s.music.on;
-      on.addEventListener('change', () => { s.music.on = on.checked; });
-      const title = h('input', { class: 'input', value: s.music.title || '', placeholder: 'Şarkının adı (sadece panelde görünür)', maxlength: 80 });
-      title.addEventListener('input', () => { s.music.title = title.value; });
-      const vol = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.music.volume });
+      const sw = h('label', { class: 'switch' }, on, h('span'), 'Müzik çalsın');
+      on.addEventListener('change', () => { s.music.on = on.checked; card.classList.toggle('off', !on.checked); });
+
+      const vol = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.music.volume, class: 'mp-vol' });
       const volOut = h('b', null, `%${Math.round(s.music.volume * 100)}`);
-      vol.addEventListener('input', () => { s.music.volume = Number(vol.value); volOut.textContent = `%${Math.round(s.music.volume * 100)}`; });
+      const paintVol = () => vol.style.setProperty('--v', `${s.music.volume * 100}%`);
+      vol.addEventListener('input', () => { s.music.volume = Number(vol.value); volOut.textContent = `%${Math.round(s.music.volume * 100)}`; paintVol(); if (audio) audio.volume = s.music.volume; });
+      paintVol();
+
+      const card = h('div', { class: `mp${s.music.on ? '' : ' off'}` },
+        cover,
+        h('div', { class: 'mp-body' },
+          h('div', { class: 'mp-meta' }, title, artist),
+          s.music.url
+            ? h('div', { class: 'mp-ctrl' }, playBtn, h('div', { class: 'mp-time' }, bar, h('div', { class: 'mp-times' }, tNow, tAll)))
+            : h('p', { class: 'muted small' }, 'Henüz şarkı yok. Bir MP3 yükle.'),
+          h('div', { class: 'mp-actions' },
+            h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => songInp.click() }, icon('plus'), s.music.url ? 'Şarkıyı değiştir' : 'Şarkı yükle'),
+            s.music.cover && h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => { s.music.cover = null; drawMusic(); } }, icon('x'), 'Kapağı kaldır'))));
+
       musicBox.replaceChildren(
-        h('label', { class: 'ls-check' }, on, 'Müzik çalsın'),
-        s.music.url ? h('audio', { controls: true, src: s.music.url, preload: 'none', class: 'ls-audio' }) : h('p', { class: 'muted small' }, 'Henüz şarkı yok.'),
-        h('div', { class: 'ls-row' }, title, h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => inp.click() }, icon('plus'), s.music.url ? 'Şarkıyı değiştir' : 'Şarkı yükle'), inp),
-        h('label', { class: 'ls-slider' }, h('span', null, 'Varsayılan ses', volOut), vol),
-        h('p', { class: 'muted small' }, `MP3 önerilir, en fazla ${d.limits.audio} MB. Oyuncu kendi ses ayarını değiştirirse onunki hatırlanır.`));
+        h('div', { class: 'mp-top' }, sw),
+        card,
+        h('label', { class: 'ls-slider mp-volrow' }, h('span', null, 'Varsayılan ses', volOut), vol),
+        h('p', { class: 'muted small' }, `MP3 önerilir, en fazla ${d.limits.audio} MB. Şarkının içinde ad, sanatçı ve kapak varsa yüklerken otomatik dolar. Oyuncu kendi ses ayarını değiştirirse onunki hatırlanır.`),
+        songInp, coverInp);
     };
 
     // ── arka plan ──
