@@ -50,13 +50,20 @@ function seedFromResource() {
   });
 }
 
+const isImg = (u) => isMedia(u) && /\.(webp|jpg|png)$/.test(u);
+const isAudio = (u) => isMedia(u) && /\.(mp3|ogg|wav)$/.test(u);
+// Onceki sarkilar: "Sarkiyi degistir" deyince eskisi buraya iner, tek tikla geri konur.
+const song = (x) => (x && isAudio(x.url) ? { url: x.url, title: str(x.title, 80), artist: str(x.artist, 80), cover: isImg(x.cover) ? x.cover : null } : null);
+
 function clean(s) {
   const m = s.music || {};
   const b = s.background || {};
   return {
     music: {
       on: m.on !== false, url: isMedia(m.url) ? m.url : null, title: str(m.title, 80), artist: str(m.artist, 80),
-      cover: isMedia(m.cover) && /\.(webp|jpg|png)$/.test(m.cover) ? m.cover : null, volume: clamp(m.volume, 0, 1, 0.25),
+      cover: isImg(m.cover) ? m.cover : null, volume: clamp(m.volume, 0, 1, 0.25),
+      library: (Array.isArray(m.library) ? m.library : []).map(song).filter((x) => x && x.url !== m.url)
+        .filter((x, i, a) => a.findIndex((y) => y.url === x.url) === i).slice(0, 20),
     },
     background: {
       mode: b.mode === 'video' ? 'video' : 'images',
@@ -125,7 +132,7 @@ router.put('/staff/loadscreen', ownerOnly, wrap(async (req, res) => {
   await save(s, req.user.name);
   audit(req.user, 'loadscreen.save', 'update', null, 'Giriş ekranı', `${s.background.mode === 'video' ? 'video' : `${s.background.images.length} fotoğraf`}, müzik ${s.music.on ? 'açık' : 'kapalı'}`);
   // Kullanilmayan eski dosyalari temizle.
-  const used = new Set([s.music.url, s.music.cover, s.background.video, ...s.background.images].filter(Boolean).map((u) => path.basename(u)));
+  const used = new Set([s.music.url, s.music.cover, s.background.video, ...s.background.images, ...s.music.library.flatMap((x) => [x.url, x.cover])].filter(Boolean).map((u) => path.basename(u)));
   for (const f of fs.readdirSync(DIR)) if (!used.has(f) && Date.now() - fs.statSync(path.join(DIR, f)).mtimeMs > 6 * 3600_000) fs.unlinkSync(path.join(DIR, f));
   res.json({ ok: true });
 }));

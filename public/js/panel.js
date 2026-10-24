@@ -1165,6 +1165,13 @@
     };
 
     const musicBox = h('div');
+    s.music.library = s.music.library || [];
+    // Calan sarkiyi "Onceki sarkilar"in en ustune indir (degistirmeden once).
+    const shelve = () => {
+      if (!s.music.url) return;
+      const cur = { url: s.music.url, title: s.music.title, artist: s.music.artist, cover: s.music.cover };
+      s.music.library = [cur, ...s.music.library.filter((x) => x.url !== cur.url)].slice(0, 20);
+    };
     const fmtT = (t) => (Number.isFinite(t) ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '0:00');
     let audio = null;
     const drawMusic = () => {
@@ -1179,7 +1186,9 @@
         try {
           const tags = await readTags(f).catch(() => ({}));
           const r = await upload(f, 'audio', p.bar);
+          shelve();
           s.music.url = r.url;
+          s.music.cover = null;
           s.music.title = tags.title || f.name.replace(/\.[^.]+$/, '');
           s.music.artist = tags.artist || '';
           if (tags.cover && tags.cover.size > 0) {
@@ -1240,9 +1249,43 @@
             h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => songInp.click() }, icon('plus'), s.music.url ? 'Şarkıyı değiştir' : 'Şarkı yükle'),
             s.music.cover && h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => { s.music.cover = null; drawMusic(); } }, icon('x'), 'Kapağı kaldır'))));
 
+      // Onceki sarkilar: dinle, tek tikla geri koy, listeden sil.
+      let preview = null;
+      const lib = s.music.library.length > 0 && h('div', { class: 'mp-lib' },
+        h('div', { class: 'mp-lib-head' }, h('b', null, 'Önceki şarkılar'), h('span', null, `${s.music.library.length}`)),
+        ...s.music.library.map((x, i) => {
+          const pv = h('button', { type: 'button', class: 'mp-lib-play', title: 'Dinle' }, icon('play'));
+          pv.addEventListener('click', () => {
+            if (audio) audio.pause();
+            if (preview && preview.src.endsWith(x.url) && !preview.paused) { preview.pause(); return; }
+            if (preview) preview.pause();
+            preview = new Audio(x.url);
+            preview.volume = s.music.volume;
+            lsAudio = preview;
+            musicBox.querySelectorAll('.mp-lib-play').forEach((b) => b.replaceChildren(icon('play')));
+            preview.addEventListener('pause', () => pv.replaceChildren(icon('play')));
+            preview.addEventListener('play', () => pv.replaceChildren(icon('pause')));
+            preview.play();
+          });
+          return h('div', { class: 'mp-lib-row' },
+            x.cover ? h('img', { src: x.cover, alt: '' }) : h('span', { class: 'mp-lib-noimg' }, icon('note')),
+            h('span', { class: 'mp-lib-t' }, h('b', null, x.title || 'Adsız şarkı'), h('small', null, x.artist || '')),
+            pv,
+            h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => {
+              if (preview) preview.pause();
+              const chosen = s.music.library.splice(i, 1)[0];
+              shelve();
+              Object.assign(s.music, { url: chosen.url, title: chosen.title, artist: chosen.artist, cover: chosen.cover });
+              drawMusic();
+              toast(`"${chosen.title || 'Şarkı'}" geri kondu. Kaydetmeyi unutma.`, 'ok');
+            } }, 'Bunu kullan'),
+            h('button', { type: 'button', class: 'mp-lib-del', title: 'Listeden sil', onclick: () => { if (preview) preview.pause(); s.music.library.splice(i, 1); drawMusic(); } }, icon('x')));
+        }));
+
       musicBox.replaceChildren(
         h('div', { class: 'mp-top' }, sw),
         card,
+        lib,
         h('label', { class: 'ls-slider mp-volrow' }, h('span', null, 'Varsayılan ses', volOut), vol),
         h('p', { class: 'muted small' }, `MP3 önerilir, en fazla ${d.limits.audio} MB. Şarkının içinde ad, sanatçı ve kapak varsa yüklerken otomatik dolar. Oyuncu kendi ses ayarını değiştirirse onunki hatırlanır.`),
         songInp, coverInp);

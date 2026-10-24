@@ -540,3 +540,21 @@ body.panel { height: 100svh; display: flex; flex-direction: column; overflow: hi
 .mp-vol { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 99px; background: linear-gradient(90deg, var(--brand) var(--v, 25%), rgba(255, 255, 255, 0.12) var(--v, 25%)); outline: none; }
 .mp-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); cursor: pointer; }
 @media (max-width: 640px) { .mp { flex-direction: column; } .mp-cover { width: 100%; height: auto; aspect-ratio: 1; max-width: 220px; } }
+
+/* Giris ekrani: onceki sarkilar */
+.mp-lib { margin-top: 12px; padding: 10px; border-radius: 16px; background: rgba(255, 255, 255, 0.03); box-shadow: inset 0 0 0 1px var(--line); }
+.mp-lib-head { display: flex; align-items: baseline; gap: 8px; padding: 2px 6px 8px; }
+.mp-lib-head b { font-size: 13px; }
+.mp-lib-head span { font-size: 12px; color: var(--muted); }
+.mp-lib-row { display: flex; align-items: center; gap: 12px; padding: 7px 6px; border-radius: 12px; transition: background 0.15s; }
+.mp-lib-row:hover { background: rgba(255, 255, 255, 0.05); }
+.mp-lib-row > img, .mp-lib-noimg { flex: none; width: 42px; height: 42px; border-radius: 9px; object-fit: cover; }
+.mp-lib-noimg { display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, rgba(236, 26, 140, 0.35), rgba(255, 140, 60, 0.25)); }
+.mp-lib-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mp-lib-t b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-lib-t small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-lib-play { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 0; color: #fff; background: rgba(255, 255, 255, 0.08); transition: background 0.2s; }
+.mp-lib-play:hover { background: var(--brand); }
+.mp-lib-del { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; border: 0; color: var(--muted); background: transparent; opacity: 0; transition: opacity 0.15s, color 0.15s, background 0.15s; }
+.mp-lib-row:hover .mp-lib-del { opacity: 1; }
+.mp-lib-del:hover { color: #fff; background: var(--red); }
