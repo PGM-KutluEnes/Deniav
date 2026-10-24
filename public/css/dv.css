@@ -245,6 +245,9 @@ input[type='date'].input { color-scheme: dark; }
 
 .footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 22px; padding: 22px clamp(20px, 5.2vw, 96px); font-size: 12.5px; color: var(--faint); }
 .footer a:hover { color: var(--text); }
+/* Icerik kisa olsa da alt bilgi (Aydinlatma Metni) sayfanin en sag altinda dursun */
+body:not(.panel):not(.home) { min-height: 100svh; display: flex; flex-direction: column; }
+body:not(.panel):not(.home) > main.page { flex: 1 0 auto; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
