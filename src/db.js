@@ -138,6 +138,13 @@ const SCHEMA = [
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX (discord_id, dept)
   )`,
+  // Tek satirlik site ayarlari (or. loadscreen: giris ekrani). value JSON.
+  `CREATE TABLE IF NOT EXISTS site_settings (
+    name VARCHAR(32) PRIMARY KEY,
+    value JSON NOT NULL,
+    updated_by VARCHAR(64) NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
   `CREATE TABLE IF NOT EXISTS updates (
     id INT AUTO_INCREMENT PRIMARY KEY,
     body TEXT NOT NULL,

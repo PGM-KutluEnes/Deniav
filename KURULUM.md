@@ -121,3 +121,10 @@ Site klasörü bir git deposudur (23.10.2026'dan beri). `.env` ve `data/` geçmi
 ## 9. Sistem bildirimleri
 
 🚨・sistem-log kanalına (`ALERT_CHANNEL`, `src/alerts.js`): sitede hata, siteyi çökerten hata, PM2'de çalışmayan ya da 10 dk'da 3+ kez çöken her bot, 3 dk yanıt vermeyen oyun sunucusu, sunucu açıkken 5 dk konum göndermeyen DeniaV-weblink ve gece yedeği. Aynı bildirim 10 dk içinde tekrar gelmez.
+
+## 10. Giriş ekranı (yükleme ekranı)
+
+- Panel → **Giriş Ekranı** (sadece sahipler): müzik, arka plan fotoğrafları ya da video, ipuçları. Kaydedince bir sonraki girişte görünür.
+- DeniaV-loading açılırken `https://deniav.com/api/loadscreen`'den okur (`web/config.js` → `uzak`); site 2,5 sn'de cevap vermezse resource içindeki dosyalar kullanılır.
+- Yüklenen dosyalar `data/uploads/loading/`. Sınırlar: müzik 15 MB, fotoğraf 8 MB, video 80 MB.
+- Güncellemeler, Kurallar ve Giriş Ekranı sekmelerini yalnızca `OWNER_IDS` görür.

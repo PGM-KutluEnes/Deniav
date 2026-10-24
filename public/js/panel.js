@@ -50,6 +50,7 @@
     user.players && { key: 'oyuncular', label: 'Oyuncular', href: '/panel/oyuncular' },
     user.updates && { key: 'guncellemeler', label: 'Güncellemeler', href: '/panel/guncellemeler' },
     user.updates && { key: 'kurallar', label: 'Kurallar', href: '/panel/kurallar' },
+    user.owner && { key: 'girisekrani', label: 'Giriş Ekranı', href: '/panel/girisekrani' },
     user.owner && { key: 'yetkiler', label: 'Yetkiler', href: '/panel/yetkiler' },
     user.owner && { key: 'kayitlar', label: 'Kayıtlar', href: '/panel/kayitlar' },
   ].filter(Boolean);
@@ -106,6 +107,11 @@
       main.className = 'panel-main full';
       app.replaceChildren(main);
       return updatesTab();
+    }
+    if (state.tab === 'girisekrani') {
+      main.className = 'panel-main full';
+      app.replaceChildren(main);
+      return loadscreenTab();
     }
     if (state.tab === 'oyuncular') {
       main.className = 'panel-main full';
@@ -1075,6 +1081,149 @@
         .sort((a, b) => Number(b.online) - Number(a.online) || new Date(b.lastSeen) - new Date(a.lastSeen));
       draw();
     } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, e.message)); }
+  }
+
+  // ═════════════════════ GIRIS EKRANI (sadece sahipler) ═════════════════════
+  // Oyuna giriste gorunen yukleme ekrani: muzik, arka plan (fotograflar ya da video), ipuclari.
+  // Kaydedilince bir sonraki giriste gecerli olur; resource'u yeniden baslatmak gerekmez.
+  async function loadscreenTab() {
+    main.replaceChildren(h('div', { class: 'spinner' }));
+    let d;
+    try { d = await api('/staff/loadscreen'); } catch (e) { main.replaceChildren(h('div', { class: 'panel-empty' }, e.message)); return; }
+    const s = structuredClone(d.settings);
+    const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;
+
+    // Dosya yukleme (ilerleme cubugu ile): ham dosya, Content-Type turu belirler.
+    const upload = (file, kind, bar) => new Promise((ok, fail) => {
+      const lim = d.limits[kind];
+      if (file.size > lim * 1024 * 1024) { fail(new Error(`${file.name} çok büyük (${mb(file.size)}). En fazla ${lim} MB.`)); return; }
+      const x = new XMLHttpRequest();
+      x.open('POST', '/api/staff/loadscreen/media');
+      x.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+      x.upload.onprogress = (e) => { if (bar && e.lengthComputable) bar.style.width = `${(e.loaded / e.total) * 100}%`; };
+      x.onload = () => {
+        let r = {};
+        try { r = JSON.parse(x.responseText); } catch { /* */ }
+        if (x.status >= 200 && x.status < 300) ok(r); else fail(new Error(r.error || `Yüklenemedi (${x.status}).`));
+      };
+      x.onerror = () => fail(new Error('Bağlantı hatası.'));
+      x.send(file);
+    });
+    const picker = (accept, multiple, onFiles) => {
+      const inp = h('input', { type: 'file', accept, hidden: true });
+      if (multiple) inp.multiple = true;
+      inp.addEventListener('change', () => { if (inp.files.length) onFiles([...inp.files]); inp.value = ''; });
+      return inp;
+    };
+    const progress = () => { const bar = h('div'); return { el: h('div', { class: 'ls-progress' }, bar), bar }; };
+    const slider = (label, key, min, max, step, fmt) => {
+      const out = h('b', null, fmt(s.background[key]));
+      const inp = h('input', { type: 'range', min, max, step, value: s.background[key] });
+      inp.addEventListener('input', () => { s.background[key] = Number(inp.value); out.textContent = fmt(s.background[key]); });
+      return h('label', { class: 'ls-slider' }, h('span', null, label, out), inp);
+    };
+
+    // ── muzik ──
+    const musicBox = h('div');
+    const drawMusic = () => {
+      const p = progress();
+      const inp = picker('audio/mpeg,audio/ogg,audio/wav', false, async ([f]) => {
+        musicBox.append(p.el);
+        try { const r = await upload(f, 'audio', p.bar); s.music.url = r.url; if (!s.music.title) s.music.title = f.name.replace(/\.[^.]+$/, ''); drawMusic(); toast('Şarkı yüklendi. Kaydetmeyi unutma.', 'ok'); } catch (e) { toast(e.message, 'err'); p.el.remove(); }
+      });
+      const on = h('input', { type: 'checkbox' });
+      on.checked = s.music.on;
+      on.addEventListener('change', () => { s.music.on = on.checked; });
+      const title = h('input', { class: 'input', value: s.music.title || '', placeholder: 'Şarkının adı (sadece panelde görünür)', maxlength: 80 });
+      title.addEventListener('input', () => { s.music.title = title.value; });
+      const vol = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.music.volume });
+      const volOut = h('b', null, `%${Math.round(s.music.volume * 100)}`);
+      vol.addEventListener('input', () => { s.music.volume = Number(vol.value); volOut.textContent = `%${Math.round(s.music.volume * 100)}`; });
+      musicBox.replaceChildren(
+        h('label', { class: 'ls-check' }, on, 'Müzik çalsın'),
+        s.music.url ? h('audio', { controls: true, src: s.music.url, preload: 'none', class: 'ls-audio' }) : h('p', { class: 'muted small' }, 'Henüz şarkı yok.'),
+        h('div', { class: 'ls-row' }, title, h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => inp.click() }, icon('plus'), s.music.url ? 'Şarkıyı değiştir' : 'Şarkı yükle'), inp),
+        h('label', { class: 'ls-slider' }, h('span', null, 'Varsayılan ses', volOut), vol),
+        h('p', { class: 'muted small' }, `MP3 önerilir, en fazla ${d.limits.audio} MB. Oyuncu kendi ses ayarını değiştirirse onunki hatırlanır.`));
+    };
+
+    // ── arka plan ──
+    const bgBox = h('div');
+    const drawBg = () => {
+      const p = progress();
+      const imgInp = picker('image/webp,image/jpeg,image/png', true, async (files) => {
+        bgBox.append(p.el);
+        for (const f of files) {
+          try { const r = await upload(f, 'image', p.bar); s.background.images.push(r.url); } catch (e) { toast(e.message, 'err'); }
+        }
+        drawBg();
+        toast('Fotoğraflar eklendi. Kaydetmeyi unutma.', 'ok');
+      });
+      const vidInp = picker('video/mp4,video/webm', false, async ([f]) => {
+        bgBox.append(p.el);
+        try { const r = await upload(f, 'video', p.bar); s.background.video = r.url; drawBg(); toast('Video yüklendi. Kaydetmeyi unutma.', 'ok'); } catch (e) { toast(e.message, 'err'); p.el.remove(); }
+      });
+      const mode = h('div', { class: 'seg', style: { margin: '0 0 14px', maxWidth: '320px' } },
+        ...[['images', 'Fotoğraflar'], ['video', 'Video']].map(([k, label]) => h('button', { type: 'button', class: s.background.mode === k ? 'on' : null, onclick: () => { s.background.mode = k; drawBg(); } }, label)));
+      const move = (i, dir) => { const a = s.background.images; const j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; drawBg(); };
+      bgBox.replaceChildren(mode,
+        s.background.mode === 'images'
+          ? h('div', null,
+            h('div', { class: 'ls-grid' },
+              ...s.background.images.map((u, i) => h('div', { class: 'ls-thumb' },
+                h('img', { src: u, alt: '', loading: 'lazy' }),
+                h('span', { class: 'ls-no' }, i + 1),
+                h('div', { class: 'ls-tools' },
+                  h('button', { type: 'button', title: 'Öne al', onclick: () => move(i, -1) }, icon('back')),
+                  h('button', { type: 'button', title: 'Sona al', onclick: () => move(i, 1) }, icon('chevron')),
+                  h('button', { type: 'button', title: 'Kaldır', class: 'del', onclick: () => { s.background.images.splice(i, 1); drawBg(); } }, icon('x'))))),
+              h('button', { type: 'button', class: 'ls-add', onclick: () => imgInp.click() }, icon('plus'), 'Fotoğraf ekle')),
+            imgInp,
+            h('p', { class: 'muted small' }, `Fotoğraflar karışık sırayla, kamera geziyormuş gibi kayarak gösterilir. WEBP ya da JPG, 1920×1080 önerilir, her biri en fazla ${d.limits.image} MB.`),
+            h('div', { class: 'ls-sliders' },
+              slider('Her fotoğraf', 'duration', 5, 60, 1, (v) => `${v} sn`),
+              slider('Geçiş', 'fade', 0.3, 6, 0.1, (v) => `${v.toFixed(1)} sn`),
+              slider('Kamera hareketi', 'motion', 0, 2, 0.1, (v) => (v === 0 ? 'sabit' : v.toFixed(1))),
+              slider('Karartma', 'shade', 0, 0.9, 0.05, (v) => `%${Math.round(v * 100)}`)))
+          : h('div', null,
+            s.background.video ? h('video', { class: 'ls-video', src: s.background.video, muted: true, loop: true, autoplay: true, playsinline: true }) : h('p', { class: 'muted small' }, 'Henüz video yok.'),
+            h('div', { class: 'ls-row' }, h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => vidInp.click() }, icon('plus'), s.background.video ? 'Videoyu değiştir' : 'Video yükle'), vidInp),
+            h('p', { class: 'muted small' }, `MP4 önerilir, en fazla ${d.limits.video} MB. Video sessiz ve döngüde oynar; müzik ayrıca çalar. Oyuncular sunucuya girerken bu dosyayı indirir, ne kadar küçükse giriş o kadar hızlı başlar (15-30 MB ideal).`),
+            h('div', { class: 'ls-sliders' }, slider('Karartma', 'shade', 0, 0.9, 0.05, (v) => `%${Math.round(v * 100)}`))));
+    };
+
+    // ── ipuclari ──
+    const tips = h('textarea', { class: 'input', rows: 6, placeholder: 'Her satıra bir ipucu' });
+    tips.value = s.tips.join('\n');
+    const tipDur = h('input', { type: 'range', min: 4, max: 30, step: 1, value: s.tipDuration });
+    const tipOut = h('b', null, `${s.tipDuration} sn`);
+    tipDur.addEventListener('input', () => { s.tipDuration = Number(tipDur.value); tipOut.textContent = `${s.tipDuration} sn`; });
+
+    const saveBtn = h('button', { class: 'btn btn-primary' }, icon('check'), 'Kaydet');
+    saveBtn.addEventListener('click', async () => {
+      s.tips = tips.value.split('\n').map((t) => t.trim()).filter(Boolean);
+      saveBtn.disabled = true;
+      try {
+        await api('/staff/loadscreen', { method: 'PUT', body: s });
+        toast('Giriş ekranı kaydedildi. Oyunculara bir sonraki girişte görünecek.', 'ok');
+        loadscreenTab();
+      } catch (e) { toast(e.message, 'err'); saveBtn.disabled = false; }
+    });
+
+    drawMusic();
+    drawBg();
+    main.replaceChildren(h('div', { style: { maxWidth: '980px', margin: '0 auto' } },
+      h('div', { class: 'page-head team-head', style: { marginBottom: '14px' } },
+        h('div', null,
+          h('h1', { style: { fontSize: '24px' } }, 'Giriş Ekranı'),
+          h('p', null, 'Oyuncular sunucuya bağlanırken gördüğü yükleme ekranı. Kaydettiğin değişiklik bir sonraki girişte görünür, sunucuyu yeniden başlatmak gerekmez.'),
+          d.updatedBy && h('p', { class: 'muted small' }, `Son değişiklik: ${d.updatedBy} · ${fmt(d.updatedAt)}`)),
+        h('div', { class: 'team-bulk' }, saveBtn)),
+      h('div', { class: 'card pd-sec' }, h('div', { class: 'pd-sec-head' }, h('h3', null, 'Müzik')), musicBox),
+      h('div', { class: 'card pd-sec' }, h('div', { class: 'pd-sec-head' }, h('h3', null, 'Arka plan')), bgBox),
+      h('div', { class: 'card pd-sec' }, h('div', { class: 'pd-sec-head' }, h('h3', null, 'İpuçları')), tips,
+        h('label', { class: 'ls-slider', style: { marginTop: '12px' } }, h('span', null, 'Her ipucu', tipOut), tipDur),
+        h('p', { class: 'muted small' }, 'Ekranın altında sırayla dönen kısa bilgiler.'))));
   }
 
   // ═════════════════════ GUNCELLEMELER ═════════════════════

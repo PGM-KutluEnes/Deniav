@@ -101,7 +101,9 @@ async function computeAccess(member) {
   const ov = (await overrides([id])).get(id);
   const panel = owner || (ov ?? def);
 
-  let { admin, updates } = base;
+  let { admin } = base;
+  // Guncellemeler, Kurallar ve Giris Ekrani sekmeleri: yalnizca sahipler (OWNER_IDS).
+  let updates = owner;
   let { support, review, players } = tabs;
   // Sahipler her seyi gorur: tum sekmeler, Guncellemeler/Kurallar, Yetkiler.
   if (owner) { admin = true; support = true; players = true; updates = true; review = Object.keys(config.roles.review); }

@@ -25,7 +25,9 @@ app.use(auth.loadUser);
 app.use('/auth', sameOrigin, auth.router);
 // Oyun sunucusundan gelen canli konumlar (tarayici degil; kendi anahtar kontrolu var).
 app.use('/api/game', require('./src/live').router);
-app.use('/api', sameOrigin, rateLimit(40), api.router);
+// Giris ekrani medya yukleme: ham dosya (JSON degil), kendi yetki ve kaynak kontrolu var.
+app.use('/api/staff/loadscreen/media', require('./src/loadscreen').media);
+app.use('/api', sameOrigin, rateLimit(40), api.router, require('./src/loadscreen').router);
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Bulunamadı.')));
 
 const pub = path.join(__dirname, 'public');
