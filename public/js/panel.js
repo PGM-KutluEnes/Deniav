@@ -27,6 +27,15 @@
     : [h('div', { class: 'empty', style: { padding: '16px' } }, 'Karakter bulunamadı. Oyuncu, DeniaV-weblink açıkken oyuna en az bir kez girince görünür.')]);
   const APP_STATUS = [['pending', 'Bekleyen'], ['interview', 'Mülakat'], ['approved', 'Onaylanan'], ['rejected', 'Reddedilen']];
   const TICKET_STATUS = [['waiting', 'Bekleyen'], ['answered', 'Yanıtlanan'], ['closed', 'Çözülen']];
+  // "Duzenleme iste" icin hazir notlar (tiklayinca metne eklenir).
+  const QUICK_REVISE = [
+    'Cevapların çok kısa. Senaryo sorularını karakterinin bakış açısından, daha ayrıntılı yaz.',
+    'Karakter hikâyen yetersiz. Geçmişini, ailesini ve şehre neden geldiğini birkaç cümleyle anlat.',
+    'Bazı cevapların kopyala-yapıştır ya da yapay zekâ ile yazılmış görünüyor. Kendi cümlelerinle yeniden yaz.',
+    'Kurallarla ilgili sorulardaki cevapların eksik ya da yanlış. Kuralları okuyup bu kısmı düzelt.',
+    'Karakter adın kurallara uygun değil. Gerçekçi bir ad ve soyad yaz (ünlü / bilinen isimler olmaz).',
+    'Yaş, aktiflik saati ya da Steam bilgilerin eksik veya hatalı. Bu alanları kontrol et.',
+  ];
   const QUICK_REASONS = [
     'Cevapların çok kısa ve yüzeysel. Senaryolarda karakterinin bakış açısından, ayrıntılı cevaplar bekliyoruz.',
     'Kural bilgin yetersiz. Sunucu ve birim kurallarını okuyup tekrar başvurabilirsin.',
@@ -253,7 +262,7 @@
         h('button', { class: 'btn btn-green', onclick: () => noteModal({ title: 'Başvuruyu onayla', sub: `${a.user.name} ${DEPT_NAME[a.dept]} birimine kabul edilecek ve Discord'dan bilgilendirilecek.`, btnText: 'Onayla', btnClass: 'btn-green', action: 'approve' }) }, icon('check'), 'Onayla'),
         h('button', { class: 'btn btn-red', onclick: () => noteModal({ title: 'Başvuruyu reddet', sub: 'Yazdığın sebebi hem oyuncu hem yetkililer görür.', btnText: 'Reddet', btnClass: 'btn-red', action: 'reject', required: true, chips: QUICK_REASONS }) }, icon('x'), 'Reddet'),
         // Duzenleme sansi: oyuncu notu gorur, basvurusunu duzeltip tekrar gonderir (bekleyenlere doner).
-        h('button', { class: 'btn btn-amber', onclick: () => noteModal({ title: 'Düzenleme iste', sub: 'Yazdığın notu oyuncu görür; başvurusunu düzeltip tekrar gönderebilir. Başvuru o zamana kadar Düzenlemede sekmesinde bekler.', btnText: 'Düzenlemeye gönder', btnClass: 'btn-amber', action: 'revise', required: true }) }, icon('note'), 'Düzenleme iste'));
+        h('button', { class: 'btn btn-amber', onclick: () => noteModal({ title: 'Düzenleme iste', sub: 'Yazdığın notu oyuncu görür; başvurusunu düzeltip tekrar gönderebilir. Başvuru o zamana kadar Bekleyen\'de "düzenlemede" etiketiyle durur.', btnText: 'Düzenlemeye gönder', btnClass: 'btn-amber', action: 'revise', required: true, chips: QUICK_REVISE }) }, icon('note'), 'Düzenleme iste'));
     } else {
       actions.push(h('button', { class: 'btn btn-ghost', onclick: () => act('reopen').catch((e) => toast(e.message, 'err')) }, 'Yeniden değerlendir'));
     }
