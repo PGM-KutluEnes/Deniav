@@ -220,7 +220,7 @@ router.post('/tickets', requireUser, wrap(async (req, res) => {
   const r = await db.q('INSERT INTO tickets (discord_id, category, subject) VALUES (?, ?, ?)', [req.user.id, category, subject]);
   await addMessage(r.insertId, req.user, body, image, false, false);
   notify('tickets', {
-    title: `Yeni destek talebi #${r.insertId}`,
+    title: `🎫 ${req.user.name} ticket açtı · #${r.insertId}`,
     description: `**${subject}**
 <@${req.user.id}> · ${TICKET_CATEGORIES.find((c) => c.key === category).label}
 
