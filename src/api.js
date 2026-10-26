@@ -287,8 +287,10 @@ router.get('/staff/applications/:dept', requireStaff(canReview), wrap(async (req
        (SELECT COUNT(*) FROM applications b WHERE b.discord_id = a.discord_id AND b.dept = a.dept AND b.id <= a.id) AS attempt,
        (SELECT COUNT(*) FROM applications b WHERE b.discord_id = a.discord_id AND b.dept = a.dept AND b.status = 'rejected') AS rejects
      FROM applications a LEFT JOIN users u ON u.discord_id = a.discord_id
-     WHERE a.dept = ? AND a.status = ? ORDER BY a.${status === 'pending' ? 'created_at ASC' : 'updated_at DESC'} LIMIT 200`, [dept, status]);
-  const counts = await db.q('SELECT status, COUNT(*) AS n FROM applications WHERE dept = ? GROUP BY status', [dept]);
+     WHERE a.dept = ? AND a.status IN (?) ORDER BY a.${status === 'pending' ? 'created_at ASC' : 'updated_at DESC'} LIMIT 200`,
+    // Duzenlemedeki basvurular ayri sekme yerine Bekleyen'de durur (listede etiketli).
+    [dept, status === 'pending' ? ['pending', 'revision'] : [status]]);
+  const counts = await db.q("SELECT IF(status = 'revision', 'pending', status) AS status, COUNT(*) AS n FROM applications WHERE dept = ? GROUP BY 1", [dept]);
   res.json({
     form: publicForm(dept),
     counts: Object.fromEntries(counts.map((c) => [c.status, c.n])),

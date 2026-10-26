@@ -25,7 +25,7 @@
       h('div', { class: 'row-main' }, h('b', null, c.name),
         h('span', null, [c.citizenid, c.job, c.gang && `Çete: ${c.gang}`, c.lastSeen && `son kayıt ${ago(c.lastSeen)}`].filter(Boolean).join(' · ')))))
     : [h('div', { class: 'empty', style: { padding: '16px' } }, 'Karakter bulunamadı. Oyuncu, DeniaV-weblink açıkken oyuna en az bir kez girince görünür.')]);
-  const APP_STATUS = [['pending', 'Bekleyen'], ['interview', 'Mülakat'], ['revision', 'Düzenlemede'], ['approved', 'Onaylanan'], ['rejected', 'Reddedilen']];
+  const APP_STATUS = [['pending', 'Bekleyen'], ['interview', 'Mülakat'], ['approved', 'Onaylanan'], ['rejected', 'Reddedilen']];
   const TICKET_STATUS = [['waiting', 'Bekleyen'], ['answered', 'Yanıtlanan'], ['closed', 'Çözülen']];
   const QUICK_REASONS = [
     'Cevapların çok kısa ve yüzeysel. Senaryolarda karakterinin bakış açısından, ayrıntılı cevaplar bekliyoruz.',
@@ -196,7 +196,8 @@
         h('span', { class: 'li-main' }, h('span', { class: 'li-title' }, a.name || a.username),
           h('span', { class: 'li-sub' }, [`@${a.username || '?'}`, a.ic_name, a.ooc_age && `${a.ooc_age} yaş`, a.attempt > 1 && `${a.attempt}. başvuru`].filter(Boolean).join(' · '))),
         h('span', { class: 'li-meta' }, ago(state.status === 'pending' ? a.created_at : a.updated_at),
-          a.revisions > 0 && h('span', { class: 'rev-count', title: 'Oyuncu başvurusunu düzenleyip tekrar gönderdi' }, 'düzenlendi'),
+          a.status === 'revision' ? h('span', { class: 'rev-count', title: 'Oyuncunun düzeltip tekrar göndermesi bekleniyor' }, 'düzenlemede')
+            : a.revisions > 0 && h('span', { class: 'rev-count', title: 'Oyuncu başvurusunu düzenleyip tekrar gönderdi' }, 'düzenlendi'),
           a.rejects > 0 && h('span', { class: 'ret-count', title: `Bu birimde ${a.rejects} kez reddedildi` }, `${a.rejects} ret`),
           a.reviewer_name && state.status !== 'pending' && h('span', { class: 'who' }, a.reviewer_name))))
         : [h('div', { class: 'empty' }, 'Bu listede başvuru yok.')]));
