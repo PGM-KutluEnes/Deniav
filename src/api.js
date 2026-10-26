@@ -330,7 +330,10 @@ router.get('/staff/application/:id', loadApp, requireStaff(canReview), wrap(asyn
 
 const DM_TEXT = {
   interview: (f) => `**${f.name}** başvurun ön değerlendirmeden geçti, **mülakata** çağrıldın. Discord'da **⏳│ᴍüʟᴀᴋᴀᴛ ᴏᴅᴀsı** sesli kanalına girip bekle, yetkililer seninle orada görüşecek.`,
-  approved: (f) => `Tebrikler! **${f.name}** başvurun **onaylandı**. Birime hoş geldin.`,
+  // Whitelist bir birim degil: sehre kabul mesaji. LSPD/BCSO/EMS: birime hos geldin.
+  approved: (f) => (f.key === 'whitelist'
+    ? `Tebrikler! **${f.name}** onaylandı, Whitelist rolün verildi. **DeniaV Roleplay**'e hoş geldin, artık şehre girebilirsin. Sitedeki **Şehre Bağlan** butonuyla ya da FiveM'den sunucuya bağlanabilirsin. İyi roller!`
+    : `Tebrikler! **${f.name}** başvurun **onaylandı**. Birime hoş geldin.`),
   revision: (f, reason) => `**${f.name}** başvurunda düzeltmen gereken yerler var; başvurunu düzenleyip tekrar gönderebilirsin.\n> ${reason.replace(/\n/g, '\n> ')}\n\nSitede **Başvurular** sayfasından başvurunu açıp düzenle.`,
   rejected: (f, reason) => `**${f.name}** başvurun maalesef **reddedildi**.\n> ${reason.replace(/\n/g, '\n> ')}\n\nSebebi sitede Hesabım sayfasından da görebilirsin.`,
 };
