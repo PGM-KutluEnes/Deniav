@@ -10,7 +10,7 @@ const game = require('./game');
 
 const router = express.Router();
 
-const STATUS_TR = { pending: 'Bekleyen', interview: 'Mülakat', approved: 'Onaylanan', rejected: 'Reddedilen' };
+const STATUS_TR = { pending: 'Bekleyen', interview: 'Mülakat', revision: 'Düzenlemede', approved: 'Onaylanan', rejected: 'Reddedilen' };
 const TICKET_CATEGORIES = [
   { key: 'genel', label: 'Genel soru' },
   { key: 'bug', label: 'Hata bildirimi' },
@@ -85,12 +85,12 @@ async function rejectInfo(userId, dept) {
 async function applyState(user, dept) {
   const userId = user.id;
   const last = await db.one(
-    'SELECT id, status, reason, created_at, updated_at FROM applications WHERE discord_id = ? AND dept = ? ORDER BY id DESC LIMIT 1',
+    'SELECT id, status, reason, answers, revisions, created_at, updated_at FROM applications WHERE discord_id = ? AND dept = ? ORDER BY id DESC LIMIT 1',
     [userId, dept]);
   const rej = await rejectInfo(userId, dept);
   let canApply = true;
   let waitUntil = null;
-  if (last && (last.status === 'pending' || last.status === 'interview' || last.status === 'approved')) canApply = false;
+  if (last && ['pending', 'interview', 'revision', 'approved'].includes(last.status)) canApply = false;
   // Yonetici retten sonra hak verdiyse bekleme yok.
   const chanceAfter = rej.lastChance && last && new Date(rej.lastChance) > new Date(last.updated_at);
   if (last && last.status === 'rejected' && rej.blocked) canApply = false;
@@ -130,6 +130,28 @@ router.post('/applications/:dept', requireLogin, wrap(async (req, res) => {
     url: `/panel/${dept}/${r.insertId}`,
   });
   res.json({ ok: true, id: r.insertId });
+}));
+
+// Yetkili "duzenleme iste" dediyse oyuncu ayni basvuruyu duzeltip tekrar gonderir (bekleyenlere doner).
+router.put('/applications/:dept/:id', requireLogin, wrap(async (req, res) => {
+  const dept = req.params.dept;
+  if (!forms[dept]) throw new HttpError(404, 'Böyle bir birim yok.');
+  const a = await db.one('SELECT id, status, discord_id FROM applications WHERE id = ? AND dept = ?', [Number(req.params.id), dept]);
+  if (!a || a.discord_id !== req.user.id) throw new HttpError(404, 'Başvuru bulunamadı.');
+  if (a.status !== 'revision') throw new HttpError(409, 'Bu başvuru şu an düzenlenemez.');
+  const { answers, errors } = validate(dept, req.body?.answers);
+  if (errors) throw new HttpError(422, 'Bazı alanlar eksik ya da hatalı.', { errors });
+  await db.q(
+    "UPDATE applications SET answers = ?, status = 'pending', reason = NULL, revisions = revisions + 1, updated_at = UTC_TIMESTAMP() WHERE id = ?",
+    [JSON.stringify(answers), a.id]);
+  await db.q('INSERT INTO application_events (application_id, actor_id, actor_name, action) VALUES (?, ?, ?, ?)',
+    [a.id, req.user.id, req.user.name, 'resubmit']);
+  notify('applications', {
+    title: `${forms[dept].short} başvurusu düzenlendi`,
+    description: `**${answers.ic_name || req.user.name}** · <@${req.user.id}> başvurusunu düzenleyip tekrar gönderdi.`,
+    url: `/panel/${dept}/${a.id}`,
+  });
+  res.json({ ok: true, id: a.id });
 }));
 
 // ── hesabim ────────────────────────────────────────────────────────────
@@ -258,7 +280,7 @@ router.get('/staff/applications/:dept', requireStaff(canReview), wrap(async (req
   const dept = req.params.dept;
   const status = STATUS_TR[req.query.status] ? req.query.status : 'pending';
   const rows = await db.q(
-    `SELECT a.id, a.status, a.created_at, a.updated_at, a.discord_id, a.reviewer_name,
+    `SELECT a.id, a.status, a.created_at, a.updated_at, a.discord_id, a.reviewer_name, a.revisions,
        JSON_UNQUOTE(JSON_EXTRACT(a.answers, '$.ic_name')) AS ic_name,
        JSON_UNQUOTE(JSON_EXTRACT(a.answers, '$.ooc_age')) AS ooc_age,
        u.username, u.display_name, u.avatar,
@@ -293,7 +315,7 @@ router.get('/staff/application/:id', loadApp, requireStaff(canReview), wrap(asyn
   res.json({
     form: publicForm(a.dept),
     application: {
-      id: a.id, dept: a.dept, status: a.status, reason: a.reason, reviewer: a.reviewer_name,
+      id: a.id, dept: a.dept, status: a.status, reason: a.reason, reviewer: a.reviewer_name, revisions: a.revisions,
       answers: parse(a.answers), created_at: a.created_at, updated_at: a.updated_at,
       user: { id: a.discord_id, name: a.display_name || a.username, username: a.username, avatar: avatarOf(a) },
     },
@@ -307,6 +329,7 @@ router.get('/staff/application/:id', loadApp, requireStaff(canReview), wrap(asyn
 const DM_TEXT = {
   interview: (f) => `**${f.name}** başvurun ön değerlendirmeden geçti, **mülakata** çağrıldın. Discord'da **⏳│ᴍüʟᴀᴋᴀᴛ ᴏᴅᴀsı** sesli kanalına girip bekle, yetkililer seninle orada görüşecek.`,
   approved: (f) => `Tebrikler! **${f.name}** başvurun **onaylandı**. Birime hoş geldin.`,
+  revision: (f, reason) => `**${f.name}** başvurunda düzeltmen gereken yerler var; başvurunu düzenleyip tekrar gönderebilirsin.\n> ${reason.replace(/\n/g, '\n> ')}\n\nSitede **Başvurular** sayfasından başvurunu açıp düzenle.`,
   rejected: (f, reason) => `**${f.name}** başvurun maalesef **reddedildi**.\n> ${reason.replace(/\n/g, '\n> ')}\n\nSebebi sitede Hesabım sayfasından da görebilirsin.`,
 };
 
@@ -314,7 +337,7 @@ router.post('/staff/application/:id', loadApp, requireStaff(canReview), wrap(asy
   const a = req.app_;
   const action = String(req.body?.action || '');
   const note = str(req.body?.note, 2000);
-  const next = { interview: 'interview', approve: 'approved', reject: 'rejected', reopen: 'pending' }[action];
+  const next = { interview: 'interview', approve: 'approved', reject: 'rejected', revise: 'revision', reopen: 'pending' }[action];
   if (action === 'note') {
     if (!note) throw new HttpError(422, 'Not boş olamaz.');
     await db.q('INSERT INTO application_events (application_id, actor_id, actor_name, action, note) VALUES (?, ?, ?, ?, ?)',
@@ -335,11 +358,13 @@ router.post('/staff/application/:id', loadApp, requireStaff(canReview), wrap(asy
   }
   if (!next) throw new HttpError(400, 'Bilinmeyen işlem.');
   if (action === 'reject' && note.length < 5) throw new HttpError(422, 'Reddetme sebebini yaz (en az 5 karakter).');
+  if (action === 'revise' && note.length < 5) throw new HttpError(422, 'Neyin düzeltilmesi gerektiğini yaz (en az 5 karakter).');
+  if (action === 'revise' && !['pending', 'interview'].includes(a.status)) throw new HttpError(409, 'Sadece bekleyen ya da mülakattaki başvuru düzenlemeye gönderilebilir.');
   if (a.status === next) throw new HttpError(409, 'Başvuru zaten bu durumda.');
 
   await db.q(
     'UPDATE applications SET status = ?, reason = ?, reviewer_id = ?, reviewer_name = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?',
-    [next, action === 'reject' ? note : null, req.user.id, req.user.name, a.id]);
+    [next, action === 'reject' || action === 'revise' ? note : null, req.user.id, req.user.name, a.id]);
   await db.q('INSERT INTO application_events (application_id, actor_id, actor_name, action, note) VALUES (?, ?, ?, ?, ?)',
     [a.id, req.user.id, req.user.name, action, note || null]);
 
@@ -357,6 +382,12 @@ router.post('/staff/application/:id', loadApp, requireStaff(canReview), wrap(asy
   // Whitelist onayinda Whitelist rolu her zaman verilir; birimlerde GRANT_ROLE_ON_APPROVE'a bakilir.
   if (next === 'approved' && (form.grantsRole || config.grantRoleOnApprove)) {
     const role = await discord.addRole(a.discord_id, config.roles.member[a.dept], `${form.short} başvurusu onaylandı`);
+    // Whitelist alan artik kayitli: Kayitsiz Uye rolu alinir (yarisa karsi 30 sn sonra bir kez daha).
+    if (a.dept === 'whitelist') {
+      const drop = () => config.roles.unregistered.forEach((rid) => discord.removeRole(a.discord_id, rid, 'Whitelist onaylandı'));
+      drop();
+      setTimeout(drop, 30_000).unref();
+    }
     await db.q("UPDATE sessions SET access_at = '2000-01-01' WHERE discord_id = ?", [a.discord_id]);
     audit(req.user, role.ok ? 'app.role' : 'app.rolefail', 'application', a.id, `${form.short} · ${who}`, role.error || null);
     return res.json({ ok: true, role });

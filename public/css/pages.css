@@ -558,3 +558,9 @@ body.panel { height: 100svh; display: flex; flex-direction: column; overflow: hi
 .mp-lib-del { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; border: 0; color: var(--muted); background: transparent; opacity: 0; transition: opacity 0.15s, color 0.15s, background 0.15s; }
 .mp-lib-row:hover .mp-lib-del { opacity: 1; }
 .mp-lib-del:hover { color: #fff; background: var(--red); }
+
+/* Duzenleme iste: oyuncuya not kutusu ve duzenleme sayisi */
+.reason.revise { background: rgba(255, 154, 60, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 154, 60, 0.3); }
+.reason.revise b { color: #ff9a3c; }
+.revise-card h3 { display: flex; align-items: center; gap: 8px; }
+.rev-count { padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 700; color: #ff9a3c; background: rgba(255, 154, 60, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 154, 60, 0.32); white-space: nowrap; }

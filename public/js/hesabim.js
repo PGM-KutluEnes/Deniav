@@ -18,6 +18,7 @@
     h('div', null,
       h('div', { class: 'row-main' }, h('b', null, `${a.deptName} başvurusu`), h('span', null, `${fmt(a.created_at)} · güncellendi ${ago(a.updated_at)}`)),
       tag(a.status)),
+    a.status === 'revision' && h('div', { class: 'reason revise' }, h('b', null, 'Düzeltme istendi'), a.reason && h('p', null, a.reason), h('a', { class: 'btn btn-amber btn-sm', href: `/basvuru/${a.dept}`, style: { marginTop: '10px' } }, 'Başvurunu düzenle')),
     a.status === 'rejected' && a.reason && h('div', { class: 'reason' }, h('b', null, 'Ret sebebi'), h('p', null, a.reason), a.reviewer_name && h('div', { class: 'by' }, `Değerlendiren: ${a.reviewer_name}`))))
     : [h('div', { class: 'empty', style: { padding: '24px' } }, 'Henüz başvurun yok.')];
 

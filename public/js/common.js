@@ -273,7 +273,7 @@
     h('p', { class: 'muted' }, text || 'Bu sayfayı kullanmak için Discord hesabınla giriş yapmalısın. Sunucumuzda Whitelist rolün olması gerekiyor.'),
     h('a', { class: 'btn btn-discord', href: loginUrl() }, icon('discord'), 'Discord ile giriş yap'));
 
-  const STATUS = { pending: 'Bekleyen', interview: 'Mülakat', approved: 'Onaylandı', rejected: 'Reddedildi', waiting: 'Yanıt bekliyor', answered: 'Yanıtlandı', closed: 'Çözüldü' };
+  const STATUS = { pending: 'Bekleyen', interview: 'Mülakat', revision: 'Düzenlemede', approved: 'Onaylandı', rejected: 'Reddedildi', waiting: 'Yanıt bekliyor', answered: 'Yanıtlandı', closed: 'Çözüldü' };
   const tag = (status, text) => h('span', { class: `tag ${status}` }, text || STATUS[status] || status);
 
   window.DV = { api, session, header, footer, toast, modal, h, icon, icons, ago, fmt, fmtDay, loginUrl, loginCard, imageAttach, tag, STATUS, logout };

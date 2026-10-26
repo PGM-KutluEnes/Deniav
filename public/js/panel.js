@@ -25,7 +25,7 @@
       h('div', { class: 'row-main' }, h('b', null, c.name),
         h('span', null, [c.citizenid, c.job, c.gang && `Çete: ${c.gang}`, c.lastSeen && `son kayıt ${ago(c.lastSeen)}`].filter(Boolean).join(' · ')))))
     : [h('div', { class: 'empty', style: { padding: '16px' } }, 'Karakter bulunamadı. Oyuncu, DeniaV-weblink açıkken oyuna en az bir kez girince görünür.')]);
-  const APP_STATUS = [['pending', 'Bekleyen'], ['interview', 'Mülakat'], ['approved', 'Onaylanan'], ['rejected', 'Reddedilen']];
+  const APP_STATUS = [['pending', 'Bekleyen'], ['interview', 'Mülakat'], ['revision', 'Düzenlemede'], ['approved', 'Onaylanan'], ['rejected', 'Reddedilen']];
   const TICKET_STATUS = [['waiting', 'Bekleyen'], ['answered', 'Yanıtlanan'], ['closed', 'Çözülen']];
   const QUICK_REASONS = [
     'Cevapların çok kısa ve yüzeysel. Senaryolarda karakterinin bakış açısından, ayrıntılı cevaplar bekliyoruz.',
@@ -196,6 +196,7 @@
         h('span', { class: 'li-main' }, h('span', { class: 'li-title' }, a.name || a.username),
           h('span', { class: 'li-sub' }, [`@${a.username || '?'}`, a.ic_name, a.ooc_age && `${a.ooc_age} yaş`, a.attempt > 1 && `${a.attempt}. başvuru`].filter(Boolean).join(' · '))),
         h('span', { class: 'li-meta' }, ago(state.status === 'pending' ? a.created_at : a.updated_at),
+          a.revisions > 0 && h('span', { class: 'rev-count', title: 'Oyuncu başvurusunu düzenleyip tekrar gönderdi' }, 'düzenlendi'),
           a.rejects > 0 && h('span', { class: 'ret-count', title: `Bu birimde ${a.rejects} kez reddedildi` }, `${a.rejects} ret`),
           a.reviewer_name && state.status !== 'pending' && h('span', { class: 'who' }, a.reviewer_name))))
         : [h('div', { class: 'empty' }, 'Bu listede başvuru yok.')]));
@@ -215,11 +216,11 @@
     const a = d.application;
     // Notlar gecmisin yaninda en ustte de gosterilir, en yenisi basta.
     const notes = d.events.filter((e) => e.action === 'note' && e.note).reverse();
-    const ACTION_TR = { submit: 'Başvuru gönderildi', interview: 'Mülakata alındı', approve: 'Onaylandı', reject: 'Reddedildi', reopen: 'Yeniden değerlendirmeye alındı', note: 'Not eklendi', chance: 'Tekrar şans verildi' };
+    const ACTION_TR = { submit: 'Başvuru gönderildi', interview: 'Mülakata alındı', approve: 'Onaylandı', reject: 'Reddedildi', reopen: 'Yeniden değerlendirmeye alındı', revise: 'Düzenleme istendi', resubmit: 'Düzenlenip tekrar gönderildi', note: 'Not eklendi', chance: 'Tekrar şans verildi' };
 
     const act = async (action, note) => {
       const r = await api(`/staff/application/${a.id}`, { method: 'POST', body: { action, note } });
-      toast({ interview: 'Başvuru mülakata alındı.', approve: 'Başvuru onaylandı.', reject: 'Başvuru reddedildi.', reopen: 'Başvuru yeniden bekleyenlere alındı.', note: 'Not kaydedildi.', chance: 'Oyuncu yeniden başvurabilir.' }[action], 'ok');
+      toast({ interview: 'Başvuru mülakata alındı.', approve: 'Başvuru onaylandı.', reject: 'Başvuru reddedildi.', reopen: 'Başvuru yeniden bekleyenlere alındı.', revise: 'Başvuru düzenlemeye gönderildi; oyuncuya haber verildi.', note: 'Not kaydedildi.', chance: 'Oyuncu yeniden başvurabilir.' }[action], 'ok');
       // Onayda rol verildi mi? Verilemediyse yetkili elle versin diye uyar.
       if (r.role) toast(r.role.ok ? 'Discord rolü verildi.' : `Discord rolü verilemedi: ${r.role.error}. Rolü Discord'dan elle ver.`, r.role.ok ? 'ok' : 'err');
       await reloadList();
@@ -249,7 +250,9 @@
     if (a.status === 'pending' || a.status === 'interview') {
       actions.push(
         h('button', { class: 'btn btn-green', onclick: () => noteModal({ title: 'Başvuruyu onayla', sub: `${a.user.name} ${DEPT_NAME[a.dept]} birimine kabul edilecek ve Discord'dan bilgilendirilecek.`, btnText: 'Onayla', btnClass: 'btn-green', action: 'approve' }) }, icon('check'), 'Onayla'),
-        h('button', { class: 'btn btn-red', onclick: () => noteModal({ title: 'Başvuruyu reddet', sub: 'Yazdığın sebebi hem oyuncu hem yetkililer görür.', btnText: 'Reddet', btnClass: 'btn-red', action: 'reject', required: true, chips: QUICK_REASONS }) }, icon('x'), 'Reddet'));
+        h('button', { class: 'btn btn-red', onclick: () => noteModal({ title: 'Başvuruyu reddet', sub: 'Yazdığın sebebi hem oyuncu hem yetkililer görür.', btnText: 'Reddet', btnClass: 'btn-red', action: 'reject', required: true, chips: QUICK_REASONS }) }, icon('x'), 'Reddet'),
+        // Duzenleme sansi: oyuncu notu gorur, basvurusunu duzeltip tekrar gonderir (bekleyenlere doner).
+        h('button', { class: 'btn btn-amber', onclick: () => noteModal({ title: 'Düzenleme iste', sub: 'Yazdığın notu oyuncu görür; başvurusunu düzeltip tekrar gönderebilir. Başvuru o zamana kadar Düzenlemede sekmesinde bekler.', btnText: 'Düzenlemeye gönder', btnClass: 'btn-amber', action: 'revise', required: true }) }, icon('note'), 'Düzenleme iste'));
     } else {
       actions.push(h('button', { class: 'btn btn-ghost', onclick: () => act('reopen').catch((e) => toast(e.message, 'err')) }, 'Yeniden değerlendir'));
     }
@@ -276,9 +279,11 @@
           h('h2', null, a.answers.ic_name || a.user.name),
           h('div', { class: 'meta' }, h('span', null, a.user.name), ...userMeta(a.user)),
           h('div', { class: 'meta' }, h('span', null, `${DEPT_NAME[a.dept]} · #${a.id}`), h('span', null, `Gönderildi ${fmt(a.created_at)}`), a.reviewer && h('span', null, `Değerlendiren: ${a.reviewer}`),
+            a.revisions > 0 && h('span', { class: 'rev-count' }, `${a.revisions} kez düzenlendi`),
             d.rejects.count > 0 && h('span', { class: 'ret-count' }, `${d.rejects.count} kez reddedildi${d.rejects.blocked ? ' · başvuru kilitli' : ''}`))),
         tag(a.status)),
       a.status === 'rejected' && a.reason && h('div', { class: 'reason', style: { marginBottom: '16px' } }, h('b', null, 'Ret sebebi (oyuncu da görüyor)'), h('p', null, a.reason)),
+      a.status === 'revision' && a.reason && h('div', { class: 'reason revise', style: { marginBottom: '16px' } }, h('b', null, 'Düzenleme notu (oyuncu da görüyor) · oyuncunun düzeltmesi bekleniyor'), h('p', null, a.reason)),
       notes.length > 0 && h('div', { class: 'reason staff-notes', style: { marginBottom: '16px' } },
         h('b', null, 'Yetkili notları (oyuncu görmez)'),
         ...notes.map((e) => h('div', { class: 'nt' }, h('p', null, e.note), h('div', { class: 'by' }, `${e.actor_name} · ${fmt(e.created_at)}`)))),
@@ -673,7 +678,7 @@
 
   // ═════════════════════ ISLEM KAYDI (sadece sahipler) ═════════════════════
   const AUDIT_TR = {
-    'app.interview': 'mülakata aldı', 'app.approve': 'onayladı', 'app.reject': 'reddetti', 'app.reopen': 'yeniden değerlendirmeye aldı', 'app.note': 'not ekledi', 'app.chance': 'tekrar şans verdi',
+    'app.interview': 'mülakata aldı', 'app.approve': 'onayladı', 'app.reject': 'reddetti', 'app.reopen': 'yeniden değerlendirmeye aldı', 'app.revise': 'düzenlemeye gönderdi', 'app.note': 'not ekledi', 'app.chance': 'tekrar şans verdi',
     'ticket.claim': 'talebi üstlendi', 'ticket.close': 'talebi kapattı', 'ticket.reopen': 'talebi yeniden açtı',
     'app.delete': 'başvuruyu sildi', 'ticket.delete': 'talebi sildi',
     'app.role': 'onayladı, Discord rolü verildi', 'app.rolefail': 'onayladı ama Discord rolü VERİLEMEDİ',

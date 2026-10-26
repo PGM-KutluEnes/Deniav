@@ -177,6 +177,8 @@ async function init() {
   for (const sql of SCHEMA) await pool.query(sql);
   // 19.10.2026: dept 8 karakterdi, "whitelist" kesilip "whitelis" yaziliyordu.
   await pool.query('ALTER TABLE applications MODIFY dept VARCHAR(16) NOT NULL');
+  // 27.10.2026: yetkili "duzenleme iste" deyince oyuncu duzeltip tekrar gonderir; kac kez oldugu.
+  await pool.query('ALTER TABLE applications ADD COLUMN IF NOT EXISTS revisions INT NOT NULL DEFAULT 0');
   await pool.query("UPDATE applications SET dept = 'whitelist' WHERE dept = 'whitelis'");  await pool.query('DELETE FROM sessions WHERE expires_at < UTC_TIMESTAMP()');
   // Acilista herkesin yetkisi bir sonraki istekte bottan yeniden okunur.
   await pool.query("UPDATE sessions SET access_at = '2000-01-01'");

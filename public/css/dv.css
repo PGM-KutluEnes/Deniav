@@ -190,6 +190,7 @@ svg.i { width: 1.1em; height: 1.1em; fill: currentColor; flex: none; }
 .tag { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 99px; font-size: 12px; font-weight: 700; background: var(--sunken); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
 .tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .tag.pending, .tag.waiting { color: var(--amber); background: rgba(255, 181, 71, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 181, 71, 0.3); }
+.tag.revision { color: #ff9a3c; background: rgba(255, 154, 60, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 154, 60, 0.32); }
 .tag.interview, .tag.answered { color: var(--blue); background: rgba(106, 164, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(106, 164, 255, 0.3); }
 .tag.approved { color: var(--green); background: rgba(61, 220, 151, 0.1); box-shadow: inset 0 0 0 1px rgba(61, 220, 151, 0.3); }
 .tag.rejected { color: var(--red); background: rgba(255, 77, 94, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 77, 94, 0.3); }

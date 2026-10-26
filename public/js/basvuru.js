@@ -42,6 +42,8 @@
   }
 
   const { last, canApply, waitUntil, already, blocked, rejects } = data;
+  // Yetkili "duzenleme iste" dediyse ayni basvuru eski cevaplarla acilir, duzeltip tekrar gonderilir.
+  const editing = last && last.status === 'revision';
 
   if (already) {
     main.append(h('div', { class: 'card state-card big' },
@@ -53,7 +55,7 @@
   }
 
   // Son basvurunun durumu
-  if (last && !canApply) {
+  if (last && !canApply && !editing) {
     const s = {
       pending: ['clock', 'Başvurun inceleniyor', `Başvurunu ${fmt(last.created_at)} tarihinde gönderdin. ${form.short} yönetimi inceleyince sonucu burada ve Discord'da göreceksin.`],
       interview: ['mic', 'Mülakata çağrıldın', 'Başvurun ön değerlendirmeden geçti. Yetkililer mülakat için seninle Discord üzerinden iletişime geçecek.'],
@@ -81,9 +83,18 @@
   }
 
   // ── form ──
-  const DRAFT = `dv_draft_${dept}`;
+  if (editing) {
+    main.append(h('div', { class: 'card state-card revise-card', style: { marginBottom: '18px' } },
+      h('h3', null, icon('note'), 'Başvurunda düzeltme istendi'),
+      h('p', null, 'Yetkililer başvurunu inceledi ve aşağıdaki notu bıraktı. Cevaplarını düzeltip tekrar gönderebilirsin; başvurun yeniden bekleyenlere alınır.'),
+      last.reason && h('div', { class: 'reason revise' }, h('b', null, 'Yetkilinin notu'), h('p', null, last.reason))));
+  }
+
+  // Duzenlemede taslak ayri tutulur ve eski cevaplarla baslar.
+  const DRAFT = editing ? `dv_draft_${dept}_d${last.id}` : `dv_draft_${dept}`;
   let draft = {};
-  try { draft = JSON.parse(localStorage.getItem(DRAFT) || '{}'); } catch { /* */ }
+  if (editing) { try { draft = typeof last.answers === 'string' ? JSON.parse(last.answers) : (last.answers || {}); } catch { /* */ } }
+  try { Object.assign(draft, JSON.parse(localStorage.getItem(DRAFT) || '{}')); } catch { /* */ }
   const fieldEls = {};
 
   const steps = h('ol', { class: 'steps' });
@@ -145,7 +156,7 @@
     }
   }
 
-  const submit = h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, icon('send'), 'Başvuruyu gönder');
+  const submit = h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, icon('send'), editing ? 'Düzenlemeyi gönder' : 'Başvuruyu gönder');
   const formEl = h('form', { class: 'card', novalidate: true },
     sections,
     h('div', { class: 'form-foot' },
@@ -160,11 +171,12 @@
     for (const [id, el] of Object.entries(fieldEls)) answers[id] = valueOf(el);
     submit.disabled = true;
     try {
-      await api(`/applications/${dept}`, { method: 'POST', body: { answers } });
+      if (editing) await api(`/applications/${dept}/${last.id}`, { method: 'PUT', body: { answers } });
+      else await api(`/applications/${dept}`, { method: 'POST', body: { answers } });
       try { localStorage.removeItem(DRAFT); } catch { /* */ }
       modal(h('div', { style: { textAlign: 'center' } },
         h('div', { class: 'state-ico', style: { display: 'inline-grid', placeItems: 'center', width: '60px', height: '60px', borderRadius: '18px', background: 'rgba(61,220,151,.12)', color: 'var(--green)', fontSize: '28px', marginBottom: '12px' } }, icon('check')),
-        h('h2', null, 'Başvurun alındı'),
+        h('h2', null, editing ? 'Düzenlemen alındı' : 'Başvurun alındı'),
         h('p', { class: 'sub' }, `${form.short} yönetimi başvurunu inceleyecek. Sonucu Hesabım sayfasından takip edebilirsin.`),
         h('div', { class: 'modal-actions' }, h('a', { class: 'btn btn-light', href: '/hesabim' }, 'Başvurularım'))),
       { onClose: () => location.reload() });
@@ -207,7 +219,7 @@
           h('h2', null, f.short),
           h('div', { class: 'full' }, f.name),
           h('p', null, f.tagline),
-          h('span', { class: 'go' }, d.last && !d.canApply ? 'Durumu gör' : 'Başvur', icon('chevron')));
+          h('span', { class: 'go' }, d.last?.status === 'revision' ? 'Düzenle' : d.last && !d.canApply ? 'Durumu gör' : 'Başvur', icon('chevron')));
       })));
   }
 })();
