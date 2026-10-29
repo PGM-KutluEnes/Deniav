@@ -132,6 +132,6 @@ Site klasörü bir git deposudur (23.10.2026'dan beri). `.env` ve `data/` geçmi
 ## 11. Oyuncu izleme (İzle)
 
 - Panel → Oyuncular: haritadaki listede göz düğmesi, harita kutucuğunda **İzle →**, karakter listesinde ve karakter detayında **İzle** (sadece oyundaki oyuncular). Adres: `/panel/oyuncular/izle/<CID>`.
-- Oyuncunun oyun ekranı saniyede birkaç kare olarak gelir (ses yok). `DeniaV-weblink/izle.lua` screenshot-basic ile kare alır, `src/live.js` kareleri sadece bellekte tutar. Sayfa kapanınca 8 sn içinde kare alma durur.
+- Oyuncunun oyun ekranı 854x480, saniyede 10 kareye kadar gelir (ses yok). Oyuncunun oyunu (`DeniaV-weblink/ui/izle.html`) ekranı GPU'da küçültüp karelere çevirir, `izle.lua` üzerinden siteye iletilir; akış gelmezse screenshot-basic ile yavaş yedek. `src/live.js` kareleri sadece bellekte tutar. Sayfa kapanınca 8 sn içinde kare alma durur.
 - Oyuncular sekmesini görebilen herkes izleyebilir. Her izleme Kayıtlar'a yazılır (filtre: İzlemeler).
-- Kalite: `izle.lua` → `KALITE` (0-1). Yükseltirsen görüntü netleşir ama kare sayısı düşer.
+- Kalite ve hız: `ui/izle.html` → `KALITE`, `EN_AZ_ARALIK` ve canvas boyutu. Yükseltmek oyuncunun internetini daha çok kullanır.

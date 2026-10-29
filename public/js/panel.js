@@ -1153,7 +1153,7 @@
       h('div', { class: 'card izle-kart' },
         h('div', { class: 'izle-bas' }, h('div', { class: 'pd-id' }, h('div', null, title, meta)), h('div', { class: 'izle-sag' }, status, full)),
         screen,
-        h('p', { class: 'muted small izle-not' }, 'Görüntü oyuncunun oyun ekranından saniyede birkaç kare olarak gelir, ses yoktur. Oyuncuya bir bildirim gitmez. Her izleme Kayıtlar\'a yazılır.'))));
+        h('p', { class: 'muted small izle-not' }, 'Görüntü oyuncunun oyun ekranından saniyede 10 kareye kadar gelir (oyuncunun interneti yavaşsa daha az), ses yoktur. Oyuncuya bir bildirim gitmez. Her izleme Kayıtlar\'a yazılır.'))));
 
     const start = async () => {
       const p = await api(`/staff/watch/${encodeURIComponent(cid)}`, { method: 'POST' });
