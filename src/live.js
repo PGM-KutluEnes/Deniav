@@ -45,29 +45,44 @@ router.post('/positions', (req, res) => {
 const positions = () => (Date.now() - latest.at < 15_000 ? latest : { at: latest.at, players: [], stale: true });
 
 // ── Izle: yetkili panelinde bir oyuncunun oyun ekrani ──
-// Panel izlenen oyuncuyu buraya bildirir; DeniaV-weblink (izle.lua) saniyede bir listeyi sorar,
-// screenshot-basic ile o oyuncunun ekranindan kare alip /frame'e yollar. Kareler sadece bellekte durur.
+// Panel izlenen oyuncuyu buraya bildirir; DeniaV-weblink (izle.lua) saniyede bir listeyi sorar, oyuncunun
+// oyunu ekrandan kucuk kareler alip /frame'e yollar. Kareler sadece bellekte durur (oyuncu basina son 4 kare).
+// Buyuk ekranda izlenen oyuncu "hizli" (15 kare/sn), sadece kucuk ekranda olan 10 kare/sn.
 const WATCH_TTL = 8000;
-const watches = new Map(); // oyun ici id -> son istek zamani
-const frames = new Map(); // oyun ici id -> { at, buf }
+const KEEP = 4;
+const watches = new Map(); // oyun ici id -> { at: son istek, fullAt: buyuk ekranin son istegi }
+const frames = new Map(); // oyun ici id -> [{ seq, at, buf }] (eskiden yeniye)
 const waiters = new Map(); // oyun ici id -> Set<fn>: yeni kare bekleyen paneller
+const seqs = new Map(); // oyun ici id -> son karenin sira no'su (izleme yeniden baslasa da geri gitmez)
+
+const touch = (id, full) => {
+  const w = watches.get(id) || { at: 0, fullAt: 0 };
+  w.at = Date.now();
+  if (full) w.fullAt = w.at;
+  watches.set(id, w);
+};
 
 router.get('/watch', (req, res) => {
   if (!fromGame(req)) return res.status(403).json({ error: 'Yetkisiz.' });
   const now = Date.now();
-  for (const [id, t] of watches) if (now - t > WATCH_TTL) { watches.delete(id); frames.delete(id); }
-  res.json({ ids: [...watches.keys()] });
+  for (const [id, w] of watches) if (now - w.at > WATCH_TTL) { watches.delete(id); frames.delete(id); }
+  res.json({ ids: [...watches.keys()], fast: [...watches].filter(([, w]) => now - w.fullAt < WATCH_TTL).map(([id]) => id) });
 });
 
 router.post('/frame', (req, res) => {
   if (!fromGame(req)) return res.status(403).json({ error: 'Yetkisiz.' });
   const id = Number(req.body?.id);
   if (!watches.has(id)) return res.json({ ok: false });
-  const m = /^data:image\/jpe?g;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.image || ''));
+  const m =/^data:image\/jpe?g;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.image || ''));
   const buf = m && Buffer.from(m[1], 'base64');
   if (!buf || buf[0] !== 0xff || buf[1] !== 0xd8) return res.status(400).json({ error: 'Kare bozuk.' });
-  frames.set(id, { at: Date.now(), buf });
-  for (const fn of waiters.get(id) || []) fn();
+  const list = frames.get(id) || [];
+  const seq = (seqs.get(id) || 0) + 1;
+  seqs.set(id, seq);
+  list.push({ seq, at: Date.now(), buf });
+  if (list.length > KEEP) list.shift();
+  frames.set(id, list);
+  for (const fn of [...(waiters.get(id) || [])]) fn();
   res.json({ ok: true });
 });
 
@@ -107,23 +122,28 @@ watch.post('/:cid/stop', (req, res) => {
 
 watch.post('/:cid', wrap(async (req, res) => {
   const p = onlineByCid(req.params.cid);
-  watches.set(p.id, Date.now());
+  touch(p.id, !req.query.preview);
   if (req.query.preview) return res.json({ id: p.id, cid: p.cid });
   auditOnce(req.user, p.cid, () => audit(req.user, 'player.watch', 'player', p.cid, `${p.char || p.name} (ID ${p.id})`));
   res.json({ id: p.id, cid: p.cid, char: p.char || p.name, name: p.name, job: p.job });
 }));
 
-// Siradaki kare: ?after=<son karenin zamani>. Yeni kare yoksa en fazla 5 sn bekler (204).
+// Kare: ?seq=<sira no> o kareyi (ya da ondan sonraki ilk kareyi) verir, 0 = en son kare. Henuz gelmediyse
+// en fazla 5 sn bekler (204). Panel ayni anda iki sonraki kareyi ister, boylece kareler arasinda gidis-donus
+// beklenmez. Istenen kare cok eskide kaldiysa en son kare gelir. ?full=1 buyuk ekran (hizli mod).
 // Her istek izlemeyi canli tutar; sayfa kapaninca 8 sn icinde kare alma durur.
 watch.get('/:cid/frame', wrap(async (req, res) => {
   const p = onlineByCid(req.params.cid);
   if (!watches.has(p.id)) throw new HttpError(409, 'İzleme başlatılmadı.');
-  watches.set(p.id, Date.now());
-  const after = Number(req.query.after) || 0;
+  touch(p.id, !!req.query.full);
+  const want = Number(req.query.seq) || 0;
   const send = () => {
-    const f = frames.get(p.id);
-    if (!f || f.at <= after) return false;
-    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Frame-At': String(f.at) }).send(f.buf);
+    const list = frames.get(p.id);
+    if (!list?.length) return false;
+    const last = list[list.length - 1];
+    const f = !want || want < list[0].seq ? last : list.find((x) => x.seq >= want);
+    if (!f) return false;
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Frame-Seq': String(f.seq), 'X-Frame-At': String(f.at) }).send(f.buf);
     return true;
   };
   if (send()) return;
@@ -134,7 +154,7 @@ watch.get('/:cid/frame', wrap(async (req, res) => {
     set.delete(fn);
     if (!set.size) waiters.delete(p.id);
   };
-  const fn = () => { done(); if (!res.headersSent) send(); };
+  const fn = () => { if (res.headersSent || send()) done(); };
   const timer = setTimeout(() => { done(); if (!res.headersSent) res.status(204).end(); }, 5000);
   set.add(fn);
   req.on('close', done);

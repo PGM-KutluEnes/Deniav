@@ -1040,11 +1040,12 @@
   const watchUrl = (cid, rest = '') => `/api/staff/watch/${encodeURIComponent(cid)}${rest}`;
   const stopWatch = (cid) => fetch(watchUrl(cid, '/stop'), { method: 'POST', credentials: 'same-origin' }).catch(() => {});
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  // Siradaki kare: { status: 200, at, url } ya da { status, error }. 204 = 5 sn'de yeni kare gelmedi.
-  async function nextFrame(cid, after) {
-    const r = await fetch(watchUrl(cid, `/frame?after=${after}`), { credentials: 'same-origin', cache: 'no-store' });
+  // Kare: seq numarali kare (ya da sonraki ilki), 0 = en son kare. { status: 200, seq, at, url } ya da
+  // { status, error }. 204 = 5 sn'de kare gelmedi. full: buyuk ekran (oyuncudan 15 kare/sn istenir).
+  async function nextFrame(cid, seq, full = false) {
+    const r = await fetch(watchUrl(cid, `/frame?seq=${seq}${full ? '&full=1' : ''}`), { credentials: 'same-origin', cache: 'no-store' });
     if (r.status !== 200) return { status: r.status, error: r.status === 204 ? null : (await r.json().catch(() => ({}))).error || 'Görüntü alınamadı.' };
-    return { status: 200, at: Number(r.headers.get('X-Frame-At')) || Date.now(), url: URL.createObjectURL(await r.blob()) };
+    return { status: 200, seq: Number(r.headers.get('X-Frame-Seq')) || 0, at: Number(r.headers.get('X-Frame-At')) || Date.now(), url: URL.createObjectURL(await r.blob()) };
   }
 
   // Izle sayfasi: oyundaki herkesin kucuk ekrani. Her kucuk ekran birkac saniye oynar ve son karede durur
@@ -1061,14 +1062,16 @@
       t.say('oynuyor…', 'on');
       try { await api(`/staff/watch/${encodeURIComponent(t.cid)}?preview=1`, { method: 'POST' }); } catch (e) { t.say(e.message, 'bad'); return; }
       const end = Date.now() + 4000;
+      let seq = 0;
       let after = 0;
       let got = 0;
       // 4 sn oynar; o surede hic kare gelmediyse en fazla 10 sn bekler.
       while (alive() && t.el.isConnected && (Date.now() < end || (!got && Date.now() < end + 6000))) {
         let f;
-        try { f = await nextFrame(t.cid, after); } catch { break; }
+        try { f = await nextFrame(t.cid, seq && seq + 1); } catch { break; }
         if (f.status === 204) continue;
         if (f.status !== 200) { t.say(f.error, 'bad'); break; }
+        seq = f.seq;
         after = f.at;
         got++;
         t.show(f.url);
@@ -1153,7 +1156,7 @@
       h('div', { class: 'card izle-kart' },
         h('div', { class: 'izle-bas' }, h('div', { class: 'pd-id' }, h('div', null, title, meta)), h('div', { class: 'izle-sag' }, status, full)),
         screen,
-        h('p', { class: 'muted small izle-not' }, 'Görüntü oyuncunun oyun ekranından saniyede 10 kareye kadar gelir (oyuncunun interneti yavaşsa daha az), ses yoktur. Oyuncuya bir bildirim gitmez. Her izleme Kayıtlar\'a yazılır.'))));
+        h('p', { class: 'muted small izle-not' }, 'Görüntü oyuncunun oyun ekranından saniyede 15 kareye kadar gelir (oyuncunun interneti yavaşsa kendiliğinden azalır), ses yoktur. Oyuncuya bir bildirim gitmez. Her izleme Kayıtlar\'a yazılır.'))));
 
     const start = async () => {
       const p = await api(`/staff/watch/${encodeURIComponent(cid)}`, { method: 'POST' });
@@ -1168,33 +1171,46 @@
 
     const alive = () => img.isConnected && state.tab === 'oyuncular' && state.id === `izle/${cid}`;
     const say = (t, bad = false) => { status.textContent = t; status.classList.toggle('bad', bad); };
-    let after = 0;
+    // Iki istek ayni anda yolda: biri gelirken digeri sonraki kareyi bekliyor, kareler arasinda
+    // siteye gidip gelme beklenmez. shown = ekrandaki kare, ask = istenecek siradaki kare (0 = en son).
+    let shown = 0;
+    let ask = 0;
     let url = null;
+    let stopped = false;
     const shots = [];
-    while (alive()) {
-      if (document.hidden) { await sleep(1000); continue; }
-      let f;
-      try { f = await nextFrame(cid, after); } catch { say('Bağlantı koptu, tekrar deneniyor…', true); await sleep(2000); continue; }
-      if (!alive()) { if (f.url) URL.revokeObjectURL(f.url); break; }
-      // Sekme uzun sure arkada kaldiysa ya da oyuncu yeniden baglandiysa izleme yeniden baslatilir.
-      if (f.status === 409) { await start().catch(() => {}); continue; }
-      if (f.status === 204) { say('Görüntü gelmiyor: oyuncunun oyunu yanıt vermiyor (yükleme ekranı, alt-tab) ya da DeniaV-weblink yeniden başlatılmadı.', true); continue; }
-      if (f.status !== 200) {
-        say(f.error, true);
-        if (f.status === 401 || f.status === 403) break;
-        await sleep(3000);
-        continue;
+    const lane = async () => {
+      let mine = null; // 204 gelirse ayni kare tekrar istenir
+      while (alive() && !stopped) {
+        if (document.hidden) { await sleep(1000); continue; }
+        if (mine == null) { mine = ask; if (ask) ask++; }
+        let f;
+        try { f = await nextFrame(cid, mine, true); } catch { say('Bağlantı koptu, tekrar deneniyor…', true); await sleep(2000); continue; }
+        if (!alive()) { if (f.url) URL.revokeObjectURL(f.url); break; }
+        // Sekme uzun sure arkada kaldiysa ya da oyuncu yeniden baglandiysa izleme yeniden baslatilir.
+        if (f.status === 409) { mine = null; await start().catch(() => {}); continue; }
+        if (f.status === 204) { say('Görüntü gelmiyor: oyuncunun oyunu yanıt vermiyor (yükleme ekranı, alt-tab) ya da DeniaV-weblink yeniden başlatılmadı.', true); continue; }
+        mine = null;
+        if (f.status !== 200) {
+          say(f.error, true);
+          if (f.status === 401 || f.status === 403) { stopped = true; break; }
+          await sleep(3000);
+          continue;
+        }
+        if (f.seq >= ask) ask = f.seq + 1;
+        // Diger istek daha yeni bir kareyi once getirdiyse bu eski kare atlanir.
+        if (f.seq <= shown) { URL.revokeObjectURL(f.url); continue; }
+        shown = f.seq;
+        img.src = f.url;
+        if (url) URL.revokeObjectURL(url);
+        url = f.url;
+        wait.remove();
+        const now = Date.now();
+        shots.push(now);
+        while (shots.length && now - shots[0] > 3000) shots.shift();
+        say(`Canlı · ${(shots.length / 3).toFixed(1)} kare/sn · ${new Date(f.at).toLocaleTimeString('tr-TR')}`);
       }
-      after = f.at;
-      img.src = f.url;
-      if (url) URL.revokeObjectURL(url);
-      url = f.url;
-      wait.remove();
-      const now = Date.now();
-      shots.push(now);
-      while (shots.length && now - shots[0] > 3000) shots.shift();
-      say(`Canlı · ${(shots.length / 3).toFixed(1)} kare/sn · ${new Date(after).toLocaleTimeString('tr-TR')}`);
-    }
+    };
+    await Promise.all([lane(), lane()]);
     stopWatch(cid);
     if (url) URL.revokeObjectURL(url);
   }
