@@ -67,7 +67,8 @@
   const parts = location.pathname.split('/').filter(Boolean);
   const state = {
     tab: tabs.some((t) => t.key === parts[1]) ? parts[1] : tabs[0].key,
-    id: parts[2] || null,
+    // /panel/oyuncular/izle/<cid> gibi iki parcali adresler de id olarak tutulur.
+    id: parts.slice(2).join('/') || null,
     status: null,
     q: '',
   };
@@ -100,7 +101,7 @@
   }
   addEventListener('popstate', () => {
     const p = location.pathname.split('/').filter(Boolean);
-    go(tabs.some((t) => t.key === p[1]) ? p[1] : tabs[0].key, p[2] || null, false);
+    go(tabs.some((t) => t.key === p[1]) ? p[1] : tabs[0].key, p.slice(2).join('/') || null, false);
   });
 
   const side = h('aside', { class: 'panel-side' });
@@ -695,8 +696,9 @@
     'access.allow': 'panel iznini açtı', 'access.deny': 'panel iznini kapattı', 'access.reset': 'panel iznini varsayılana döndürdü',
     'updates.publish': 'güncelleme yayınladı', 'updates.delete': 'güncelleme sildi',
     'rules.create': 'kural kategorisi ekledi', 'rules.save': 'kuralları kaydetti', 'rules.delete': 'kural kategorisini sildi',
+    'player.watch': 'oyuncunun ekranını izledi',
   };
-  const AUDIT_TYPES = [['', 'Hepsi'], ['application', 'Başvurular'], ['ticket', 'Destek'], ['user', 'Yetkiler'], ['update', 'Güncellemeler'], ['rules', 'Kurallar']];
+  const AUDIT_TYPES = [['', 'Hepsi'], ['application', 'Başvurular'], ['ticket', 'Destek'], ['user', 'Yetkiler'], ['update', 'Güncellemeler'], ['rules', 'Kurallar'], ['player', 'İzlemeler']];
 
   async function auditTab() {
     let type = '';
@@ -845,7 +847,7 @@
       html: `<span class="hm-halka c-${cat(p)}${p.duty || cat(p) === 'sivil' ? '' : ' izinli'}"><img src="/img/harita/${p.car ? 'p_car' : 'p_person'}.png" alt=""></span>`,
       iconSize: [0, 0],
     });
-    const popup = (p) => `<strong>${esc(p.char)}</strong>${p.discord ? `<span>Discord: ${esc(p.discord.name)}</span>` : ''}${p.job ? `<span>Meslek: ${esc(p.job)}${cat(p) !== 'sivil' ? (p.duty ? ' · görevde' : ' · görev dışı') : ''}</span>` : ''}<span>${p.cid ? `CID ${esc(p.cid)} · ` : ''}ID ${p.id}${p.car ? ' · araçta' : ''}</span>${p.cid ? `<a href="/panel/oyuncular/${esc(p.cid)}" data-cid="${esc(p.cid)}" class="hm-detay">Detay →</a>` : ''}`;
+    const popup = (p) => `<strong>${esc(p.char)}</strong>${p.discord ? `<span>Discord: ${esc(p.discord.name)}</span>` : ''}${p.job ? `<span>Meslek: ${esc(p.job)}${cat(p) !== 'sivil' ? (p.duty ? ' · görevde' : ' · görev dışı') : ''}</span>` : ''}<span>${p.cid ? `CID ${esc(p.cid)} · ` : ''}ID ${p.id}${p.car ? ' · araçta' : ''}</span>${p.cid ? `<span class="hm-linkler"><a href="/panel/oyuncular/${esc(p.cid)}" data-cid="${esc(p.cid)}" class="hm-detay">Detay →</a><a href="/panel/oyuncular/izle/${esc(p.cid)}" data-cid="izle/${esc(p.cid)}" class="hm-detay">İzle →</a></span>` : ''}`;
     el.addEventListener('click', (e) => {
       const a = e.target.closest('[data-cid]');
       if (a) { e.preventDefault(); go('oyuncular', a.dataset.cid); }
@@ -854,9 +856,12 @@
     const drawList = () => {
       const s = q.value.trim().toLocaleLowerCase('tr');
       const shown = last.filter(shownCat).filter((p) => !s || [p.char, p.discord?.name, p.job, p.cid, String(p.id)].some((v) => v && String(v).toLocaleLowerCase('tr').includes(s)));
-      listEl.replaceChildren(...(shown.length ? shown.map((p) => h('button', { class: 'hm-oyuncu', onclick: () => focus(p) },
-        h('span', { class: `hm-halka c-${cat(p)}` }, h('img', { src: `/img/harita/${p.car ? 'p_car' : 'p_person'}.png`, alt: '' })),
-        h('span', null, h('b', null, p.char), h('small', null, [p.discord?.name, p.job].filter(Boolean).join(' · ') || `ID ${p.id}`))))
+      listEl.replaceChildren(...(shown.length ? shown.map((p) => h('div', { class: 'hm-satir' },
+        h('button', { class: 'hm-oyuncu', onclick: () => focus(p) },
+          h('span', { class: `hm-halka c-${cat(p)}` }, h('img', { src: `/img/harita/${p.car ? 'p_car' : 'p_person'}.png`, alt: '' })),
+          h('span', null, h('b', null, p.char), h('small', null, [p.discord?.name, p.job].filter(Boolean).join(' · ') || `ID ${p.id}`))),
+        // Karakter secmemis oyuncunun cid'i yok; izlenecek karakter de yok.
+        p.cid && h('button', { class: 'hm-izle', title: 'Ekranını izle', onclick: () => go('oyuncular', `izle/${p.cid}`) }, DV.icon('eye'))))
         : [h('div', { class: 'hm-bos' }, last.length ? 'Aramaya uyan oyuncu yok.' : 'Oyunda kimse yok.')]));
     };
     q.addEventListener('input', drawList);
@@ -922,7 +927,8 @@
         h('div', { class: 'pd-id' },
           d.discord?.avatar ? h('img', { class: 'avatar lg', src: d.discord.avatar, alt: '' }) : h('span', { class: 'avatar lg avatar-empty' }),
           h('div', null,
-            h('h1', null, d.name, d.online && h('span', { class: 'online-dot', title: 'Şu an oyunda' })),
+            h('h1', null, d.name, d.online && h('span', { class: 'online-dot', title: 'Şu an oyunda' }),
+              d.online && h('button', { class: 'btn btn-ghost btn-sm', onclick: () => go('oyuncular', `izle/${d.citizenid}`) }, icon('eye'), 'İzle')),
             h('div', { class: 'meta' },
               h('span', null, `CID ${d.citizenid}`),
               d.discord ? h('a', { href: '#', class: 'linkish', onclick: (e) => { e.preventDefault(); profileModal(d.discord.id); } }, `Discord: ${d.discord.name || d.discord.id}`) : h('span', { class: 'muted' }, 'Discord eşleşmedi'),
@@ -1030,7 +1036,74 @@
   }
 
   // Oyundaki karakterler: Discord adi, oyun ici ad, nakit, banka, meslek. Oyunda olanlar en ustte.
+  // Izle: oyuncunun oyun ekrani. DeniaV-weblink screenshot-basic ile kare alip siteye yollar; burada
+  // kareler sirayla istenir (yeni kare gelene kadar sunucu bekletir), saniyede birkac kare akar. Ses yok.
+  async function watchPage(cid) {
+    const img = h('img', { class: 'izle-img', alt: '' });
+    const wait = h('div', { class: 'izle-bekle' }, h('div', { class: 'spinner' }), h('span', null, 'Görüntü bekleniyor…'));
+    const screen = h('div', { class: 'izle-ekran' }, img, wait);
+    const title = h('h1', null, 'Oyuncu izleniyor');
+    const meta = h('div', { class: 'meta' });
+    const status = h('span', { class: 'izle-durum' }, 'Bağlanıyor…');
+    const full = h('button', { class: 'btn btn-ghost btn-sm', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : screen.requestFullscreen?.()) }, 'Tam ekran');
+    const back = h('button', { class: 'btn btn-ghost btn-sm', onclick: () => go('oyuncular', null) }, '← Oyuncular');
+    main.replaceChildren(h('div', { style: { maxWidth: '1280px', margin: '0 auto' } },
+      h('div', { class: 'izle-ust' }, back, h('button', { class: 'btn btn-ghost btn-sm', onclick: () => go('oyuncular', cid) }, 'Karakter detayı')),
+      h('div', { class: 'card izle-kart' },
+        h('div', { class: 'izle-bas' }, h('div', { class: 'pd-id' }, h('div', null, title, meta)), h('div', { class: 'izle-sag' }, status, full)),
+        screen,
+        h('p', { class: 'muted small izle-not' }, 'Görüntü oyuncunun oyun ekranından saniyede birkaç kare olarak gelir, ses yoktur. Oyuncuya bir bildirim gitmez. Her izleme Kayıtlar\'a yazılır.'))));
+
+    const start = async () => {
+      const p = await api(`/staff/watch/${encodeURIComponent(cid)}`, { method: 'POST' });
+      title.textContent = p.char;
+      meta.replaceChildren(...[`CID ${p.cid}`, `ID ${p.id}`, p.name && `Oyun adı: ${p.name}`, p.job].filter(Boolean).map((t) => h('span', null, t)));
+    };
+    try { await start(); } catch (e) {
+      status.textContent = e.message;
+      wait.replaceChildren(h('span', null, e.message));
+      return;
+    }
+
+    const alive = () => img.isConnected && state.tab === 'oyuncular' && state.id === `izle/${cid}`;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const say = (t, bad = false) => { status.textContent = t; status.classList.toggle('bad', bad); };
+    let after = 0;
+    let url = null;
+    const shots = [];
+    while (alive()) {
+      if (document.hidden) { await sleep(1000); continue; }
+      let r;
+      try {
+        r = await fetch(`/api/staff/watch/${encodeURIComponent(cid)}/frame?after=${after}`, { credentials: 'same-origin', cache: 'no-store' });
+      } catch { say('Bağlantı koptu, tekrar deneniyor…', true); await sleep(2000); continue; }
+      if (!alive()) break;
+      // Sekme uzun sure arkada kaldiysa ya da oyuncu yeniden baglandiysa izleme yeniden baslatilir.
+      if (r.status === 409) { await start().catch(() => {}); continue; }
+      if (r.status === 204) { say('Görüntü gelmiyor: oyuncunun oyunu yanıt vermiyor (yükleme ekranı, alt-tab) ya da DeniaV-weblink yeniden başlatılmadı.', true); continue; }
+      if (!r.ok) {
+        const msg = (await r.json().catch(() => ({}))).error || 'Görüntü alınamadı.';
+        say(msg, true);
+        if (r.status === 401 || r.status === 403) break;
+        await sleep(3000);
+        continue;
+      }
+      after = Number(r.headers.get('X-Frame-At')) || Date.now();
+      const next = URL.createObjectURL(await r.blob());
+      img.src = next;
+      if (url) URL.revokeObjectURL(url);
+      url = next;
+      wait.remove();
+      const now = Date.now();
+      shots.push(now);
+      while (shots.length && now - shots[0] > 3000) shots.shift();
+      say(`Canlı · ${(shots.length / 3).toFixed(1)} kare/sn · ${new Date(after).toLocaleTimeString('tr-TR')}`);
+    }
+    if (url) URL.revokeObjectURL(url);
+  }
+
   async function playersTab() {
+    if (state.id?.startsWith('izle/')) return watchPage(state.id.slice(5));
     if (state.id) return playerDetail(state.id);
     const money = (n) => `$${Math.round(n).toLocaleString('tr-TR')}`;
     const body = h('div', { class: 'card rows' }, h('div', { class: 'spinner' }));
@@ -1053,6 +1126,7 @@
             h('small', null, p.discord?.username ? `@${p.discord.username}` : p.discord ? '' : 'Weblink açıkken oyuna girmemiş'))),
         h('span', null,
           h('b', null, p.name, p.online && h('span', { class: 'online-dot', title: 'Şu an oyunda' }),
+            p.online && h('button', { class: 'izle-mini', title: 'Ekranını izle', onclick: (e) => { e.stopPropagation(); go('oyuncular', `izle/${p.citizenid}`); } }, icon('eye'), 'İzle'),
             p.banned && h('span', { class: 'ret-count' }, 'Banlı'), p.warns > 0 && h('span', { class: 'warn-count' }, `${p.warns} uyarı`)),
           h('small', null, [p.citizenid, !p.online && p.lastSeen && `son ${ago(p.lastSeen)}`].filter(Boolean).join(' · '))),
         h('span', null, h('b', null, p.job || '—'), h('small', null, [p.grade, p.gang && `Çete: ${p.gang}`].filter(Boolean).join(' · '))),

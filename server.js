@@ -25,6 +25,8 @@ app.use(auth.loadUser);
 app.use('/auth', sameOrigin, auth.router);
 // Oyun sunucusundan gelen canli konumlar (tarayici degil; kendi anahtar kontrolu var).
 app.use('/api/game', require('./src/live').router);
+// Oyuncu izleme: saniyede birkac kare istegi oldugu icin genel hiz sinirinin disinda, kendi yetki kontrolu var.
+app.use('/api/staff/watch', require('./src/live').watch);
 // Giris ekrani medya yukleme: ham dosya (JSON degil), kendi yetki ve kaynak kontrolu var.
 app.use('/api/staff/loadscreen/media', require('./src/loadscreen').media);
 app.use('/api', sameOrigin, rateLimit(40), api.router, require('./src/loadscreen').router);

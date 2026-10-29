@@ -879,7 +879,7 @@ router.delete('/staff/rules/:id', rulesEditor, wrap(async (req, res) => {
 
 router.get('/staff/audit', ownerOnly, wrap(async (req, res) => {
   const q = str(req.query.q, 60);
-  const type = ['application', 'ticket', 'user', 'update', 'rules'].includes(req.query.type) ? req.query.type : '';
+  const type = ['application', 'ticket', 'user', 'update', 'rules', 'player'].includes(req.query.type) ? req.query.type : '';
   const before = Number(req.query.before) || 0;
   const where = [];
   const params = [];
