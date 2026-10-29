@@ -696,7 +696,7 @@
     'access.allow': 'panel iznini açtı', 'access.deny': 'panel iznini kapattı', 'access.reset': 'panel iznini varsayılana döndürdü',
     'updates.publish': 'güncelleme yayınladı', 'updates.delete': 'güncelleme sildi',
     'rules.create': 'kural kategorisi ekledi', 'rules.save': 'kuralları kaydetti', 'rules.delete': 'kural kategorisini sildi',
-    'player.watch': 'oyuncunun ekranını izledi',
+    'player.watch': 'oyuncunun ekranını izledi', 'player.watchall': 'İzle sayfasını açtı',
   };
   const AUDIT_TYPES = [['', 'Hepsi'], ['application', 'Başvurular'], ['ticket', 'Destek'], ['user', 'Yetkiler'], ['update', 'Güncellemeler'], ['rules', 'Kurallar'], ['player', 'İzlemeler']];
 
@@ -928,7 +928,7 @@
           d.discord?.avatar ? h('img', { class: 'avatar lg', src: d.discord.avatar, alt: '' }) : h('span', { class: 'avatar lg avatar-empty' }),
           h('div', null,
             h('h1', null, d.name, d.online && h('span', { class: 'online-dot', title: 'Şu an oyunda' }),
-              d.online && h('button', { class: 'btn btn-ghost btn-sm', onclick: () => go('oyuncular', `izle/${d.citizenid}`) }, icon('eye'), 'İzle')),
+              h('button', { class: 'btn btn-ghost btn-sm', disabled: !d.online, title: d.online ? 'Ekranını izle' : 'Şu an oyunda değil', onclick: () => go('oyuncular', `izle/${d.citizenid}`) }, icon('eye'), d.online ? 'İzle' : 'İzle · oyunda değil')),
             h('div', { class: 'meta' },
               h('span', null, `CID ${d.citizenid}`),
               d.discord ? h('a', { href: '#', class: 'linkish', onclick: (e) => { e.preventDefault(); profileModal(d.discord.id); } }, `Discord: ${d.discord.name || d.discord.id}`) : h('span', { class: 'muted' }, 'Discord eşleşmedi'),
@@ -1035,9 +1035,110 @@
             h('div', { class: 'eco-bar-track' }, h('div', { style: { width: `${(j.total / max) * 100}%` } }))))))));
   }
 
-  // Oyundaki karakterler: Discord adi, oyun ici ad, nakit, banka, meslek. Oyunda olanlar en ustte.
   // Izle: oyuncunun oyun ekrani. DeniaV-weblink screenshot-basic ile kare alip siteye yollar; burada
   // kareler sirayla istenir (yeni kare gelene kadar sunucu bekletir), saniyede birkac kare akar. Ses yok.
+  const watchUrl = (cid, rest = '') => `/api/staff/watch/${encodeURIComponent(cid)}${rest}`;
+  const stopWatch = (cid) => fetch(watchUrl(cid, '/stop'), { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Siradaki kare: { status: 200, at, url } ya da { status, error }. 204 = 5 sn'de yeni kare gelmedi.
+  async function nextFrame(cid, after) {
+    const r = await fetch(watchUrl(cid, `/frame?after=${after}`), { credentials: 'same-origin', cache: 'no-store' });
+    if (r.status !== 200) return { status: r.status, error: r.status === 204 ? null : (await r.json().catch(() => ({}))).error || 'Görüntü alınamadı.' };
+    return { status: 200, at: Number(r.headers.get('X-Frame-At')) || Date.now(), url: URL.createObjectURL(await r.blob()) };
+  }
+
+  // Izle sayfasi: oyundaki herkesin kucuk ekrani. Her kucuk ekran birkac saniye oynar ve son karede durur
+  // (ayni anda en fazla 3'u oynar), sunucu ve oyuncular yorulmasin. Tiklayinca buyuk ekranda canli acilir.
+  async function watchGrid() {
+    const grid = h('div', { class: 'izle-izgara' });
+    const count = h('span', { class: 'muted small' }, 'Yükleniyor…');
+    const tiles = new Map();
+    const alive = () => grid.isConnected && state.tab === 'oyuncular' && state.id === 'izle';
+    const waiting = [];
+    let running = 0;
+
+    async function preview(t) {
+      t.say('oynuyor…', 'on');
+      try { await api(`/staff/watch/${encodeURIComponent(t.cid)}?preview=1`, { method: 'POST' }); } catch (e) { t.say(e.message, 'bad'); return; }
+      const end = Date.now() + 4000;
+      let after = 0;
+      let got = 0;
+      // 4 sn oynar; o surede hic kare gelmediyse en fazla 10 sn bekler.
+      while (alive() && t.el.isConnected && (Date.now() < end || (!got && Date.now() < end + 6000))) {
+        let f;
+        try { f = await nextFrame(t.cid, after); } catch { break; }
+        if (f.status === 204) continue;
+        if (f.status !== 200) { t.say(f.error, 'bad'); break; }
+        after = f.at;
+        got++;
+        t.show(f.url);
+      }
+      stopWatch(t.cid);
+      if (got) t.say(`durdu · ${new Date(after).toLocaleTimeString('tr-TR')}`);
+      else if (t.el.isConnected && !t.el.querySelector('.bad')) t.say('görüntü gelmedi', 'bad');
+    }
+    const pump = () => {
+      while (running < 3 && waiting.length) {
+        const t = waiting.shift();
+        if (!t.el.isConnected || !alive()) continue;
+        running++;
+        t.busy = true;
+        preview(t).finally(() => { running--; t.busy = false; pump(); });
+      }
+    };
+    const queue = (t) => { if (!t.busy && !waiting.includes(t)) { waiting.push(t); pump(); } };
+    // Sadece ekranda gorunen kucuk ekranlar oynar.
+    const seen = new IntersectionObserver((list) => list.forEach((e) => {
+      const t = e.isIntersecting && [...tiles.values()].find((x) => x.el === e.target);
+      if (t && !t.played) { t.played = true; queue(t); }
+    }));
+
+    function tile(p) {
+      const img = h('img', { alt: '' });
+      const tag = h('span', { class: 'izle-k-durum' }, 'sırada');
+      const el = h('button', { class: 'izle-kucuk', title: 'Büyüt ve canlı izle', onclick: () => go('oyuncular', `izle/${p.cid}`) },
+        h('span', { class: 'izle-k-ekran' }, img, h('span', { class: 'izle-k-buyut' }, DV.icon('eye'), 'Büyüt')),
+        h('span', { class: 'izle-k-alt' }, h('b', null, p.char), h('small', null, [p.job, `ID ${p.id}`].filter(Boolean).join(' · ')), tag));
+      let url = null;
+      return {
+        cid: p.cid, el,
+        show: (u) => { img.src = u; if (url) URL.revokeObjectURL(url); url = u; },
+        say: (text, cls = '') => { tag.textContent = text; tag.className = `izle-k-durum ${cls}`; },
+      };
+    }
+
+    const refresh = async () => {
+      if (!alive()) { clearInterval(listPoll); return; }
+      let d;
+      try { d = await api('/staff/players/positions'); } catch (e) { count.textContent = e.message; return; }
+      const list = d.players.filter((p) => p.cid).sort((a, b) => String(a.char).localeCompare(String(b.char), 'tr'));
+      for (const [cid, t] of tiles) if (!list.some((p) => p.cid === cid)) { seen.unobserve(t.el); t.el.remove(); tiles.delete(cid); }
+      for (const p of list) {
+        if (tiles.has(p.cid)) continue;
+        const t = tile(p);
+        tiles.set(p.cid, t);
+        grid.append(t.el);
+        seen.observe(t.el);
+      }
+      if (!list.length) grid.replaceChildren(h('div', { class: 'card izle-yok' }, d.stale ? 'Oyun sunucusundan bilgi gelmiyor (sunucu kapalı olabilir).' : 'Şu an oyunda oyuncu yok.'));
+      else grid.querySelector('.izle-yok')?.remove();
+      count.textContent = list.length ? `${list.length} oyuncu oyunda` : '';
+    };
+
+    main.replaceChildren(h('div', { style: { maxWidth: '1280px', margin: '0 auto' } },
+      h('div', { class: 'izle-ust' }, h('button', { class: 'btn btn-ghost btn-sm', onclick: () => go('oyuncular', null) }, '← Oyuncular')),
+      h('div', { class: 'page-head', style: { marginBottom: '14px' } },
+        h('h1', { style: { fontSize: '24px' } }, 'İzle'),
+        h('p', null, 'Oyundaki herkesin ekranı. Her küçük ekran birkaç saniye oynayıp durur, sunucu kasmasın diye. Bir ekrana tıklayınca büyür ve canlı akar.')),
+      h('div', { class: 'izle-arac' }, count,
+        h('button', { class: 'btn btn-ghost btn-sm', onclick: () => tiles.forEach((t) => { if (t.played) queue(t); }) }, 'Hepsini yenile')),
+      grid));
+    api('/staff/watch/onizleme', { method: 'POST' }).catch(() => {});
+    await refresh();
+    clearInterval(listPoll);
+    listPoll = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+  }
+
   async function watchPage(cid) {
     const img = h('img', { class: 'izle-img', alt: '' });
     const wait = h('div', { class: 'izle-bekle' }, h('div', { class: 'spinner' }), h('span', null, 'Görüntü bekleniyor…'));
@@ -1046,7 +1147,7 @@
     const meta = h('div', { class: 'meta' });
     const status = h('span', { class: 'izle-durum' }, 'Bağlanıyor…');
     const full = h('button', { class: 'btn btn-ghost btn-sm', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : screen.requestFullscreen?.()) }, 'Tam ekran');
-    const back = h('button', { class: 'btn btn-ghost btn-sm', onclick: () => go('oyuncular', null) }, '← Oyuncular');
+    const back = h('button', { class: 'btn btn-ghost btn-sm', onclick: () => go('oyuncular', 'izle') }, '← Tüm ekranlar');
     main.replaceChildren(h('div', { style: { maxWidth: '1280px', margin: '0 auto' } },
       h('div', { class: 'izle-ust' }, back, h('button', { class: 'btn btn-ghost btn-sm', onclick: () => go('oyuncular', cid) }, 'Karakter detayı')),
       h('div', { class: 'card izle-kart' },
@@ -1066,43 +1167,41 @@
     }
 
     const alive = () => img.isConnected && state.tab === 'oyuncular' && state.id === `izle/${cid}`;
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const say = (t, bad = false) => { status.textContent = t; status.classList.toggle('bad', bad); };
     let after = 0;
     let url = null;
     const shots = [];
     while (alive()) {
       if (document.hidden) { await sleep(1000); continue; }
-      let r;
-      try {
-        r = await fetch(`/api/staff/watch/${encodeURIComponent(cid)}/frame?after=${after}`, { credentials: 'same-origin', cache: 'no-store' });
-      } catch { say('Bağlantı koptu, tekrar deneniyor…', true); await sleep(2000); continue; }
-      if (!alive()) break;
+      let f;
+      try { f = await nextFrame(cid, after); } catch { say('Bağlantı koptu, tekrar deneniyor…', true); await sleep(2000); continue; }
+      if (!alive()) { if (f.url) URL.revokeObjectURL(f.url); break; }
       // Sekme uzun sure arkada kaldiysa ya da oyuncu yeniden baglandiysa izleme yeniden baslatilir.
-      if (r.status === 409) { await start().catch(() => {}); continue; }
-      if (r.status === 204) { say('Görüntü gelmiyor: oyuncunun oyunu yanıt vermiyor (yükleme ekranı, alt-tab) ya da DeniaV-weblink yeniden başlatılmadı.', true); continue; }
-      if (!r.ok) {
-        const msg = (await r.json().catch(() => ({}))).error || 'Görüntü alınamadı.';
-        say(msg, true);
-        if (r.status === 401 || r.status === 403) break;
+      if (f.status === 409) { await start().catch(() => {}); continue; }
+      if (f.status === 204) { say('Görüntü gelmiyor: oyuncunun oyunu yanıt vermiyor (yükleme ekranı, alt-tab) ya da DeniaV-weblink yeniden başlatılmadı.', true); continue; }
+      if (f.status !== 200) {
+        say(f.error, true);
+        if (f.status === 401 || f.status === 403) break;
         await sleep(3000);
         continue;
       }
-      after = Number(r.headers.get('X-Frame-At')) || Date.now();
-      const next = URL.createObjectURL(await r.blob());
-      img.src = next;
+      after = f.at;
+      img.src = f.url;
       if (url) URL.revokeObjectURL(url);
-      url = next;
+      url = f.url;
       wait.remove();
       const now = Date.now();
       shots.push(now);
       while (shots.length && now - shots[0] > 3000) shots.shift();
       say(`Canlı · ${(shots.length / 3).toFixed(1)} kare/sn · ${new Date(after).toLocaleTimeString('tr-TR')}`);
     }
+    stopWatch(cid);
     if (url) URL.revokeObjectURL(url);
   }
 
+  // Oyundaki karakterler: Discord adi, oyun ici ad, nakit, banka, meslek. Oyunda olanlar en ustte.
   async function playersTab() {
+    if (state.id === 'izle') return watchGrid();
     if (state.id?.startsWith('izle/')) return watchPage(state.id.slice(5));
     if (state.id) return playerDetail(state.id);
     const money = (n) => `$${Math.round(n).toLocaleString('tr-TR')}`;
@@ -1158,7 +1257,8 @@
     });
     main.replaceChildren(h('div', { style: { maxWidth: '1100px', margin: '0 auto' } },
       h('div', { class: 'page-head', style: { marginBottom: '14px' } },
-        h('h1', { style: { fontSize: '24px' } }, 'Oyuncular'),
+        h('h1', { class: 'izle-baslik', style: { fontSize: '24px' } }, 'Oyuncular',
+          h('button', { class: 'btn btn-primary btn-sm izle-ana', onclick: () => go('oyuncular', 'izle') }, icon('eye'), 'İzle')),
         h('p', null, 'Haritada oyundaki oyuncuların canlı yeri: sürükleyerek gez, tekerlekle yakınlaş, bir oyuncuya tıklayınca bilgisi açılır. Altta bütün karakterler, paraları ve meslekleri.')),
       h('div', { class: 'card live-map-card' }, mapEl, h('div', { class: 'live-map-foot' }, mapInfo)),
       h('div', { class: 'section-title', style: { marginTop: '26px' } }, 'Ekonomi'), ecoEl,

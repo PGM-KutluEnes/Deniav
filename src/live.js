@@ -86,14 +86,30 @@ const onlineByCid = (cid) => {
 
 // Izlemeyi baslat. Ayni yetkili ayni karakteri 10 dk icinde tekrar acarsa kayda bir daha yazilmaz.
 const audited = new Map();
+const auditOnce = (user, key, fn) => {
+  const k = `${user.id}:${key}`;
+  if (Date.now() - (audited.get(k) || 0) > 600_000) { audited.set(k, Date.now()); fn(); }
+};
+
+// Izle sayfasi (herkesin kucuk ekrani) acildi: kucuk ekranlar tek tek degil, bir kez kayda yazilir.
+watch.post('/onizleme', (req, res) => {
+  const n = positions().players.filter((p) => p.cid).length;
+  auditOnce(req.user, '*', () => audit(req.user, 'player.watchall', 'player', null, `Oyundaki herkesin ekranı (${n} oyuncu)`));
+  res.json({ ok: true });
+});
+
+// Kucuk ekran ya da izleme sayfasi kapandi: kare almayi hemen durdur (beklemeden).
+watch.post('/:cid/stop', (req, res) => {
+  const p = positions().players.find((x) => x.cid === String(req.params.cid));
+  if (p) { watches.delete(p.id); frames.delete(p.id); }
+  res.json({ ok: true });
+});
+
 watch.post('/:cid', wrap(async (req, res) => {
   const p = onlineByCid(req.params.cid);
   watches.set(p.id, Date.now());
-  const k = `${req.user.id}:${p.cid}`;
-  if (Date.now() - (audited.get(k) || 0) > 600_000) {
-    audited.set(k, Date.now());
-    audit(req.user, 'player.watch', 'player', p.cid, `${p.char || p.name} (ID ${p.id})`);
-  }
+  if (req.query.preview) return res.json({ id: p.id, cid: p.cid });
+  auditOnce(req.user, p.cid, () => audit(req.user, 'player.watch', 'player', p.cid, `${p.char || p.name} (ID ${p.id})`));
   res.json({ id: p.id, cid: p.cid, char: p.char || p.name, name: p.name, job: p.job });
 }));
 
