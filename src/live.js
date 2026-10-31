@@ -47,35 +47,43 @@ const positions = () => (Date.now() - latest.at < 15_000 ? latest : { at: latest
 // ── Izle: yetkili panelinde bir oyuncunun oyun ekrani ──
 // Panel izlenen oyuncuyu buraya bildirir; DeniaV-weblink (izle.lua) saniyede bir listeyi sorar, oyuncunun
 // oyunu ekrandan kucuk kareler alip /frame'e yollar. Kareler sadece bellekte durur (oyuncu basina son 4 kare).
-// Buyuk ekranda izlenen oyuncu "hizli" (15 kare/sn), sadece kucuk ekranda olan 10 kare/sn.
+// Sabit 15 kare/sn (31.10).
+// 31.10 (2): oyuncunun oyunu kareleri DOGRUDAN buraya yollar (/kare/<token>/<no>, https). Eskiden oyun
+// sunucusundan geciyordu: NUI'den http adrese gonderim tarayicida engelleniyordu, net event ile gonderim
+// de FiveGuard SafeEvents'e takilip ban yediriyordu. Token'i burada uretilir, DeniaV-weblink /watch'tan
+// alip oyuncuya verir; tahmin edilemez ve izleme bitince silinir.
 const WATCH_TTL = 8000;
 const KEEP = 4;
 const watches = new Map(); // oyun ici id -> { at: son istek, fullAt: buyuk ekranin son istegi }
 const frames = new Map(); // oyun ici id -> [{ seq, at, buf }] (eskiden yeniye)
 const waiters = new Map(); // oyun ici id -> Set<fn>: yeni kare bekleyen paneller
 const seqs = new Map(); // oyun ici id -> son karenin sira no'su (izleme yeniden baslasa da geri gitmez)
+const tokens = new Map(); // oyun ici id -> { token, start, lastAt, lastNo }
 
 const touch = (id, full) => {
   const w = watches.get(id) || { at: 0, fullAt: 0 };
   w.at = Date.now();
   if (full) w.fullAt = w.at;
   watches.set(id, w);
+  if (!tokens.has(id)) tokens.set(id, { token: crypto.randomBytes(16).toString('hex'), start: Date.now(), lastAt: 0, lastNo: 0 });
 };
+const unwatch = (id) => { watches.delete(id); frames.delete(id); tokens.delete(id); };
 
 router.get('/watch', (req, res) => {
   if (!fromGame(req)) return res.status(403).json({ error: 'Yetkisiz.' });
   const now = Date.now();
-  for (const [id, w] of watches) if (now - w.at > WATCH_TTL) { watches.delete(id); frames.delete(id); }
-  res.json({ ids: [...watches.keys()], fast: [...watches].filter(([, w]) => now - w.fullAt < WATCH_TTL).map(([id]) => id) });
+  for (const [id, w] of watches) if (now - w.at > WATCH_TTL) unwatch(id);
+  const tok = {};
+  const stale = [];
+  for (const [id, t] of tokens) {
+    tok[id] = t.token;
+    // 5 sn'dir dogrudan kare gelmiyorsa sunucu screenshot-basic yedegini kullanir
+    if (now - Math.max(t.lastAt, t.start) > 5000) stale.push(id);
+  }
+  res.json({ ids: [...watches.keys()], fast: [...watches].filter(([, w]) => now - w.fullAt < WATCH_TTL).map(([id]) => id), tokens: tok, stale });
 });
 
-router.post('/frame', (req, res) => {
-  if (!fromGame(req)) return res.status(403).json({ error: 'Yetkisiz.' });
-  const id = Number(req.body?.id);
-  if (!watches.has(id)) return res.json({ ok: false });
-  const m =/^data:image\/jpe?g;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.image || ''));
-  const buf = m && Buffer.from(m[1], 'base64');
-  if (!buf || buf[0] !== 0xff || buf[1] !== 0xd8) return res.status(400).json({ error: 'Kare bozuk.' });
+const addFrame = (id, buf) => {
   const list = frames.get(id) || [];
   const seq = (seqs.get(id) || 0) + 1;
   seqs.set(id, seq);
@@ -83,7 +91,53 @@ router.post('/frame', (req, res) => {
   if (list.length > KEEP) list.shift();
   frames.set(id, list);
   for (const fn of [...(waiters.get(id) || [])]) fn();
+};
+const decode = (dataUrl) => {
+  const m = /^data:image\/jpe?g;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  const buf = m && Buffer.from(m[1], 'base64');
+  return buf && buf[0] === 0xff && buf[1] === 0xd8 ? buf : null;
+};
+
+// Yedek: oyun sunucusunun screenshot-basic ile aldigi kare (DeniaV-weblink izle.lua).
+router.post('/frame', (req, res) => {
+  if (!fromGame(req)) return res.status(403).json({ error: 'Yetkisiz.' });
+  const id = Number(req.body?.id);
+  if (!watches.has(id)) return res.json({ ok: false });
+  const buf = decode(req.body?.image);
+  if (!buf) return res.status(400).json({ error: 'Kare bozuk.' });
+  addFrame(id, buf);
   res.json({ ok: true });
+});
+
+// Oyuncunun oyunundan dogrudan gelen kare (DeniaV-weblink ui/izle.html). Govde duz yazi "data:image/jpeg;base64,...".
+// Istek NUI sayfasindan (https://cfx-nui-DeniaV-weblink) geliyor: CORS izni gerekiyor, cerez/oturum yok.
+const byToken = (token) => {
+  for (const [id, t] of tokens) if (t.token === token) return [id, t];
+  return [];
+};
+const cors = (res) => res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type' });
+router.options(['/kare/:token/:no', '/izle-rapor/:token'], (_req, res) => cors(res).status(204).end());
+router.post('/kare/:token/:no', express.text({ type: () => true, limit: '1500kb' }), (req, res) => {
+  cors(res);
+  const [id, t] = byToken(String(req.params.token));
+  if (!t || !watches.has(id)) return res.status(403).end();
+  const no = Number(req.params.no) || 0;
+  if (no <= t.lastNo) return res.status(204).end(); // gec gelen eski kare
+  const buf = decode(req.body);
+  if (!buf) return res.status(400).end();
+  t.lastNo = no;
+  t.lastAt = Date.now();
+  addFrame(id, buf);
+  res.status(204).end();
+});
+// Teshis mesajlari (ilk kare gitti, yol dolu...): pm2 loguna yazilir.
+router.post('/izle-rapor/:token', express.text({ type: () => true, limit: '4kb' }), (req, res) => {
+  cors(res);
+  const [id] = byToken(String(req.params.token));
+  if (id == null) return res.status(403).end();
+  const p = positions().players.find((x) => x.id === id);
+  console.log(`[izle] ${p?.name || '?'} (ID ${id}): ${String(req.body || '').slice(0, 300)}`);
+  res.status(204).end();
 });
 
 const { HttpError, requireStaff, sameOrigin, wrap } = require('./util');
@@ -116,7 +170,7 @@ watch.post('/onizleme', (req, res) => {
 // Kucuk ekran ya da izleme sayfasi kapandi: kare almayi hemen durdur (beklemeden).
 watch.post('/:cid/stop', (req, res) => {
   const p = positions().players.find((x) => x.cid === String(req.params.cid));
-  if (p) { watches.delete(p.id); frames.delete(p.id); }
+  if (p) unwatch(p.id);
   res.json({ ok: true });
 });
 
