@@ -60,6 +60,13 @@ const fs = require('fs');
 const path = require('path');
 const RES = path.join(__dirname, '..', '..', 'resources');
 const ITEM_IMG_DIR = path.join(RES, '[ox]', 'ox_inventory', 'web', 'images');
+// Kiyafet esyalarinin (dvc_ust, dvc_alt...) fotograflari: DeniaV-clothing /kiyafetfoto ile cekilenler.
+// Esyanin metadata.imageurl'u "nui://DeniaV-clothing/foto_inv/f/c11_382.webp" gibi; site /kiyafet/f/c11_382.webp verir.
+const CLOTH_IMG_DIR = path.join(RES, '[script]', 'DeniaV-clothing', 'foto_inv');
+const clothImage = (meta) => {
+  const m = String(meta?.imageurl || '').match(/^nui:\/\/DeniaV-clothing\/foto_inv\/([mf])\/([a-z]\d+_\d+)\.webp$/);
+  return m ? `/kiyafet/${m[1]}/${m[2]}.webp` : null;
+};
 
 // ox_inventory data/items.lua + weapons.lua: ['ad'] = { label = '...', client = { image = '...' } }
 let items = null;
@@ -117,7 +124,8 @@ async function detail(citizenid) {
     .sort((a, b) => (a.slot || 0) - (b.slot || 0))
     .map((it) => {
       const def = info[String(it.name).toLowerCase()] || {};
-      return { slot: it.slot, name: it.name, label: def.label || it.name, count: Number(it.count) || 1, image: def.image || `${it.name}.png` };
+      return { slot: it.slot, name: it.name, label: def.label || it.name, count: Number(it.count) || 1, image: def.image || `${it.name}.png`,
+        src: clothImage(it.metadata), note: it.metadata?.description || null };
     });
 
   const vehNames = vehicleInfo();
@@ -196,7 +204,7 @@ async function bankHistory(citizenid) {
      ORDER BY h.timestamp DESC, h.id DESC LIMIT 50`, [citizenid, citizenid]).catch(() => []);
   const TYPE = { deposit: 'Yatırma', withdraw: 'Çekme', transfer: 'Transfer', transfer_in: 'Gelen transfer', transfer_out: 'Giden transfer', payment: 'Ödeme', salary: 'Maaş' };
   const clean = (v) => (v && v !== 'null' ? v : null);
-  return rows.map((r) => ({
+  const bank = rows.map((r) => ({
     type: TYPE[r.type] || r.type,
     out: ['withdraw', 'transfer_out', 'payment'].includes(r.type),
     amount: Number(r.amount) || 0,
@@ -205,6 +213,12 @@ async function bankHistory(citizenid) {
     note: clean(r.note),
     account: r.accType === 'player_main' ? 'Ana hesap' : clean(r.accName) || r.iban,
   }));
+  // Yasal mesleklerden alinan paralar (DeniaV-weblink meslek.lua): "+300 Taksicilik". Bir kismi nakit
+  // verildigi icin oyundaki banka gecmisinde yok; burada banka hareketleriyle tarih sirasina karisir.
+  const jobs = (await db.gq(
+    'SELECT job, amount, created_at FROM deniav_job_income WHERE citizenid = ? ORDER BY id DESC LIMIT 50', [citizenid]).catch(() => []))
+    .map((r) => ({ type: r.job, out: false, amount: Number(r.amount) || 0, at: r.created_at ? new Date(r.created_at).toISOString() : null, target: null, note: 'Meslek kazancı', account: null }));
+  return [...bank, ...jobs].sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 50);
 }
 
 // qs-police: notlar, cezalar, rozet, aranma/tehlikeli isareti.
@@ -259,4 +273,4 @@ function adminCounts() {
   return { warns, banned };
 }
 
-module.exports = { characters, allCharacters, detail, findPlate, bankHistory, policeRecord, adminRecord, adminCounts, ITEM_IMG_DIR };
+module.exports = { characters, allCharacters, detail, findPlate, bankHistory, policeRecord, adminRecord, adminCounts, ITEM_IMG_DIR, CLOTH_IMG_DIR };

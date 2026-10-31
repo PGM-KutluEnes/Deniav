@@ -37,6 +37,8 @@ app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d', immutable: true 
 app.use('/img', express.static(path.join(pub, 'img'), { maxAge: '7d' }));
 // Envanter esya resimleri dogrudan ox_inventory'den (oyuncu detay sayfasi).
 app.use('/esya', express.static(require('./src/game').ITEM_IMG_DIR, { maxAge: '7d', index: false, dotfiles: 'deny' }));
+// Kiyafet esyalarinin fotograflari (DeniaV-clothing foto_inv, /kiyafetfoto ile cekilenler).
+app.use('/kiyafet', express.static(require('./src/game').CLOTH_IMG_DIR, { maxAge: '7d', index: false, dotfiles: 'deny' }));
 // Sayfalar acilista okunur; js/css adreslerine surum eklenir ki guncelleme sonrasi
 // tarayici eski dosyayi kullanmasin.
 const fs = require('fs');

@@ -951,8 +951,8 @@
           fact('Durum', [st.dead && 'Yaralı / baygın', st.jail > 0 && `Hapiste (${st.jail} ay)`, st.cuffed && 'Kelepçeli'].filter(Boolean).join(', ') || 'Normal'))),
         section('Konum', d.position ? (d.position.live ? 'canlı' : 'son kayıt') : null, d.position ? mapEl : empty('Konum kaydı yok.'))),
       section('Envanter', `${d.inventory.length} eşya`, d.inventory.length
-        ? h('div', { class: 'pd-inv' }, d.inventory.map((it) => h('div', { class: 'pd-item', title: `${it.label} (${it.name})` },
-          h('img', { src: `/esya/${encodeURIComponent(it.image)}`, alt: '', loading: 'lazy', onerror: (e) => { e.target.replaceWith(h('span', { class: 'pd-noimg' }, it.label.charAt(0).toLocaleUpperCase('tr'))); } }),
+        ? h('div', { class: 'pd-inv' }, d.inventory.map((it) => h('div', { class: 'pd-item', title: `${it.label} (${it.name})${it.note ? ` · ${it.note}` : ''}` },
+          h('img', { src: it.src || `/esya/${encodeURIComponent(it.image)}`, alt: '', loading: 'lazy', onerror: (e) => { e.target.replaceWith(h('span', { class: 'pd-noimg' }, it.label.charAt(0).toLocaleUpperCase('tr'))); } }),
           it.count > 1 && h('span', { class: 'pd-count' }, it.count.toLocaleString('tr-TR')),
           h('small', null, it.label))))
         : empty('Üzerinde eşya yok.')),
@@ -1156,7 +1156,7 @@
       h('div', { class: 'card izle-kart' },
         h('div', { class: 'izle-bas' }, h('div', { class: 'pd-id' }, h('div', null, title, meta)), h('div', { class: 'izle-sag' }, status, full)),
         screen,
-        h('p', { class: 'muted small izle-not' }, 'Görüntü oyuncunun oyun ekranından saniyede 15 kareye kadar gelir (oyuncunun interneti yavaşsa kendiliğinden azalır), ses yoktur. Oyuncuya bir bildirim gitmez. Her izleme Kayıtlar\'a yazılır.'))));
+        h('p', { class: 'muted small izle-not' }, 'Görüntü oyuncunun oyun ekranından sabit saniyede 15 kare gelir, ses yoktur. Oyuncuya bir bildirim gitmez. Her izleme Kayıtlar\'a yazılır.'))));
 
     const start = async () => {
       const p = await api(`/staff/watch/${encodeURIComponent(cid)}`, { method: 'POST' });
