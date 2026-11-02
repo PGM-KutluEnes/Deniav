@@ -139,6 +139,44 @@
 
   const valueOf = ({ f, input }) => (f.type === 'radio' ? (input.querySelector('input:checked')?.value || '') : input.value);
 
+  // Sunucudaki kontrolun aynisi (src/forms.js textProblem/isRequired): "-----" ya da "aaaa" ile doldurulan
+  // cevaplar gondermeden once isaretlenir. Asil kontrol sunucuda; ikisini birlikte degistir.
+  const meaningful = (v) => v.normalize('NFC').replace(/(.)\1{2,}/gsu, '$1').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  function textProblem(f, v) {
+    if ((f.type !== 'textarea' && f.type !== 'text') || !f.min || f.min < 3) return null;
+    const m = meaningful(v);
+    const letters = (m.match(/\p{L}/gu) || []).length;
+    if (f.type === 'text') return letters < 3 ? 'Geçerli bir cevap yaz.' : null;
+    const words = m.split(' ').filter((w) => /\p{L}{2,}/u.test(w)).length;
+    const distinct = new Set(m.toLocaleLowerCase('tr').replace(/[^\p{L}]/gu, '')).size;
+    if (letters < Math.ceil(f.min * 0.75) || words < Math.min(3, Math.ceil(f.min / 6)) || distinct < Math.min(6, Math.ceil(f.min / 3))) {
+      return 'Anlamlı bir cevap yaz; işaret, boşluk ya da tekrar eden harflerle doldurulamaz.';
+    }
+    return null;
+  }
+  const isRequired = (f) => f.required
+    || (!!f.requiredIf && Object.entries(f.requiredIf).every(([k, want]) => fieldEls[k] && valueOf(fieldEls[k]).trim() === want));
+  // Alanin hatasi (yoksa null). Bos ve zorunlu degilse sorun yok.
+  function problem(f) {
+    const v = String(valueOf(fieldEls[f.id])).trim();
+    if (!v) return isRequired(f) ? 'Bu alan zorunlu.' : null;
+    if (f.type === 'number' || f.options) return null;
+    if (f.min && v.length < f.min) return `En az ${f.min} karakter (şu an ${v.length}).`;
+    return textProblem(f, v);
+  }
+  const showErrors = (errors) => {
+    let first;
+    for (const [id, msg] of Object.entries(errors)) {
+      const el = fieldEls[id];
+      if (!el) continue;
+      el.wrap.classList.add('bad');
+      el.err.textContent = msg;
+      el.err.hidden = false;
+      first ||= el.wrap;
+    }
+    first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
   let saveT;
   function save() {
     clearTimeout(saveT);
@@ -151,7 +189,7 @@
   }
   function markSteps() {
     for (const s of sections) {
-      const ok = s._fields.every((f) => !f.required || String(valueOf(fieldEls[f.id])).trim().length >= (f.type === 'textarea' ? (f.min || 1) : 1));
+      const ok = s._fields.every((f) => !problem(f));
       s._link.classList.toggle('done', ok);
     }
   }
@@ -169,6 +207,9 @@
     e.preventDefault();
     const answers = {};
     for (const [id, el] of Object.entries(fieldEls)) answers[id] = valueOf(el);
+    const local = {};
+    for (const { f } of Object.values(fieldEls)) { const p = problem(f); if (p) local[f.id] = p; }
+    if (Object.keys(local).length) { showErrors(local); toast('Bazı alanlar eksik ya da hatalı.', 'err'); return; }
     submit.disabled = true;
     try {
       if (editing) await api(`/applications/${dept}/${last.id}`, { method: 'PUT', body: { answers } });
@@ -183,18 +224,7 @@
     } catch (err) {
       submit.disabled = false;
       const errors = err.data?.errors;
-      if (errors) {
-        let first;
-        for (const [id, msg] of Object.entries(errors)) {
-          const el = fieldEls[id];
-          if (!el) continue;
-          el.wrap.classList.add('bad');
-          el.err.textContent = msg;
-          el.err.hidden = false;
-          first ||= el.wrap;
-        }
-        first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+      if (errors) showErrors(errors);
       toast(err.message, 'err');
     }
   });

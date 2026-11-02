@@ -1,7 +1,8 @@
 // Basvuru formlari. Soru eklemek/cikarmak icin sadece burayi duzenle ve siteyi
 // yeniden baslat; eski basvurular kendi cevaplariyla saklanir, bozulmaz.
 //
-// Alan: { id, label, type: text|number|textarea|select|radio, required, min, max, options, hint }
+// Alan: { id, label, type: text|number|textarea|select|radio, required, requiredIf, min, max, options, hint }
+// requiredIf: { alanId: 'deger' } -> o alan o degerdeyse bu alan da zorunlu (orn. ban "Evet" ise detay).
 // textarea'da min/max karakter sayisi, number'da deger araligidir.
 
 const common = {
@@ -43,7 +44,7 @@ const forms = {
           { id: 'mic', label: 'Kaliteli bir mikrofonun var mı?', type: 'radio', required: true, options: ['Evet', 'Hayır'] },
           { id: 'hours', label: 'Günde ortalama ne kadar aktif olursun?', type: 'text', required: true, min: 1, max: 120, hint: 'Düz yazabilirsin, örn. 4 saat ya da 20-01' },
           { id: 'ban', label: 'Daha önce herhangi bir sunucudan ban yedin mi?', type: 'radio', required: true, options: ['Hayır', 'Evet'] },
-          { id: 'ban_detail', label: 'Ban yediysen nerede ve neden?', type: 'textarea', required: false, max: 1000 },
+          { id: 'ban_detail', label: 'Ban yediysen nerede ve neden?', type: 'textarea', required: false, requiredIf: { ban: 'Evet' }, min: 10, max: 1000 },
           { id: 'found', label: 'Bizi nereden duydun?', type: 'select', required: true, options: ['Discord', 'Arkadaşım', 'TikTok / YouTube / Twitch', 'FiveM sunucu listesi', 'Başka bir yer'] },
         ],
       },
@@ -136,6 +137,25 @@ const forms = {
 
 const DEPTS = Object.keys(forms);
 
+// 02.11: "--------------------" gibi isaretlerle ya da tekrar eden harflerle doldurulan cevaplar karakter
+// sayisini tuttugu icin geciyordu. Yazi alanlarinda tekrarlar tek harfe indirilip isaretler atilarak sayilir.
+// Ayni kontrol public/js/basvuru.js'te de var (gondermeden once uyarmak icin); ikisini birlikte degistir.
+const meaningful = (v) => v.normalize('NFC').replace(/(.)\1{2,}/gsu, '$1').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+function textProblem(f, v) {
+  if ((f.type !== 'textarea' && f.type !== 'text') || !f.min || f.min < 3) return null;
+  const m = meaningful(v);
+  const letters = (m.match(/\p{L}/gu) || []).length;
+  if (f.type === 'text') return letters < 3 ? 'Geçerli bir cevap yaz.' : null;
+  const words = m.split(' ').filter((w) => /\p{L}{2,}/u.test(w)).length;
+  const distinct = new Set(m.toLocaleLowerCase('tr').replace(/[^\p{L}]/gu, '')).size;
+  if (letters < Math.ceil(f.min * 0.75) || words < Math.min(3, Math.ceil(f.min / 6)) || distinct < Math.min(6, Math.ceil(f.min / 3))) {
+    return 'Anlamlı bir cevap yaz; işaret, boşluk ya da tekrar eden harflerle doldurulamaz.';
+  }
+  return null;
+}
+const isRequired = (f, input) => f.required
+  || (!!f.requiredIf && Object.entries(f.requiredIf).every(([k, want]) => String(input?.[k] ?? '').trim() === want));
+
 // Gelen cevaplari forma gore dogrular; hata varsa { errors: {alanId: mesaj} }.
 function validate(dept, input) {
   const form = forms[dept];
@@ -146,7 +166,7 @@ function validate(dept, input) {
       let v = input?.[f.id];
       v = v == null ? '' : String(v).trim();
       if (!v) {
-        if (f.required) errors[f.id] = 'Bu alan zorunlu.';
+        if (isRequired(f, input)) errors[f.id] = 'Bu alan zorunlu.';
         continue;
       }
       if (f.type === 'number') {
@@ -163,6 +183,7 @@ function validate(dept, input) {
       }
       if (f.min && v.length < f.min) errors[f.id] = `En az ${f.min} karakter (şu an ${v.length}).`;
       else if (f.max && v.length > f.max) errors[f.id] = `En fazla ${f.max} karakter.`;
+      else if (textProblem(f, v)) errors[f.id] = textProblem(f, v);
       else answers[f.id] = v;
     }
   }
