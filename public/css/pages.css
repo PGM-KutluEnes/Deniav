@@ -319,6 +319,8 @@ a.row:hover { background: var(--sunken); }
 .pd-fact b { display: block; font-size: 14px; overflow-wrap: anywhere; }
 .pd-map { height: 260px; border-radius: var(--r-sm); overflow: hidden; background: #003b6d; }
 .pd-map.leaflet-container { font: inherit; background: #003b6d; }
+/* Leaflet katmanlari (z-index 400-1000) harita disina tasmasin: modal (z 80) haritanin altinda kaliyordu */
+.leaflet-container { isolation: isolate; }
 .pd-map .leaflet-bar { border: 0; border-radius: 10px; overflow: hidden; }
 .pd-map .leaflet-bar a { background: rgba(14, 16, 20, 0.85); color: #fff; border-color: rgba(255, 255, 255, 0.08); }
 .pd-inv { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }

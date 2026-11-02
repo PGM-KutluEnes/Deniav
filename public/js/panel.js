@@ -982,8 +982,8 @@
               h('span', null, [p.charges.join(', '), p.by, p.at].filter(Boolean).join(' · '))))),
             ...d.police.notes.map((x) => h('div', { class: 'row' }, h('div', { class: 'row-main' },
               h('b', null, `${x.job} notu: ${x.title || ''}`), h('span', null, [x.content, x.by, x.at && fmt(x.at)].filter(Boolean).join(' · ')))))))),
-      section('Banka hareketleri', d.bank.length ? `son ${d.bank.length}` : null, d.bank.length
-        ? h('div', { class: 'rows' }, d.bank.map((b) => h('div', { class: 'row' },
+      section('Banka hareketleri', d.bankLog.length ? `son ${d.bankLog.length}` : null, d.bankLog.length
+        ? h('div', { class: 'rows' }, d.bankLog.map((b) => h('div', { class: 'row' },
           h('div', { class: 'row-main' }, h('b', null, b.type), h('span', null, [b.at && fmt(b.at), b.account, b.target && `→ ${b.target}`, b.note].filter(Boolean).join(' · '))),
           h('b', { class: `eco-num ${b.out ? 'neg' : 'pos'}` }, `${b.out ? '−' : '+'}${money(b.amount)}`))))
         : empty('Banka hareketi yok.')),

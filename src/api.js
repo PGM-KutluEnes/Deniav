@@ -573,7 +573,7 @@ router.get('/staff/players/char/:cid', requireStaff((a) => a.players), wrap(asyn
   const [bank, police] = await Promise.all([game.bankHistory(cid), game.policeRecord(cid)]);
   res.json({
     ...d,
-    bank, police,
+    bankLog: bank, police, // d.bank bakiye; hareketler ayri alanda (ayni isim bakiyeyi eziyordu -> $NaN)
     admin: game.adminRecord(cid, d.license, d.discordId),
     online: !!online,
     position: online ? { x: online.x, y: online.y, live: true } : d.position,
