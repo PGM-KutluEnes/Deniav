@@ -54,11 +54,13 @@
   if (list.length) {
     const top = list[0];
     ribbon.hidden = false;
-    ribbon.append(
+    // Not: native append() false'u "false" yazisi olarak basar; h() gibi filtrelemez.
+    ribbon.append(...[
       h('span', { class: 'ribbon-tag' }, 'Yeni'),
       h('span', { class: 'ribbon-text' }, top.body.split('\n')[0]),
       list.length > 1 && h('span', { class: 'ribbon-more' }, `+${list.length - 1} daha`),
-      DV.icon('chevron'));
+      DV.icon('chevron'),
+    ].filter(Boolean));
     ribbon.addEventListener('click', showAll);
   }
 

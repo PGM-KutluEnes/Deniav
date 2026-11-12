@@ -651,7 +651,8 @@ router.get('/staff/team/:roleId', ownerOnly, wrap(async (req, res) => {
       const id = m.user.id;
       const top = m.roles.map((r) => pos.get(r)).filter(Boolean).sort((a, b) => b.position - a.position)[0];
       const tabs = access.applyTabs(discord.accessFromMember(m), tabOv.get(id));
-      const def = access.staffByRole(m.roles, all) || tabs.review.length > 0 || tabs.support;
+      // computeAccess ile ayni kural olsun: rol tabani ya da herhangi bir sekme (Oyuncular dahil).
+      const def = access.staffByRole(m.roles, all) || access.TABS.some((t) => access.tabOn(t, tabs));
       const owner = access.isOwner(id);
       const override = ov.has(id) ? ov.get(id) : null;
       return {
